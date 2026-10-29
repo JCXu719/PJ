@@ -4,8 +4,6 @@
 
 本文件只记录已经确认、跨任务稳定的工程规则。未完成的模块功能、状态机、接口字段和跨模块调用细节必须放在 `docs/` 中维护，不得在这里写成最终规则。
 
-`docs/` 中的设计文档必须标明状态；标为草案或 Proposed 的内容不得作为实现依据。
-
 ## 1. 范围与优先级
 
 - 项目名称：校园资源服务平台。
@@ -69,9 +67,9 @@ campus-resource-platform/
 ├── .github/workflows/                     # CI、测试部署和生产发布流水线
 ├── docs/
 │   ├── requirements/                      # 需求、验收标准和追踪
-│   ├── decisions/                         # 架构、归属、部署和契约 ADR
-│   ├── api/                               # 对外 REST API 契约
-│   └── architecture.md                    # 架构草案和待确认事项
+│   ├── decisions/                         # 架构决策记录
+│   ├── database-design/                   # 模块和公共层数据表设计
+│   └── api/                               # 对外 REST API 契约
 ├── frontend/                              # 单个 Vue 3 前端应用，承载学生端、教师端和管理员端
 │   ├── package.json                       # 前端依赖和构建脚本
 │   └── src/
@@ -126,12 +124,11 @@ AI 不得自行新增顶层目录。确有必要时，先说明用途和影响�
 
 ## 5. 跨模块集成原则
 
-跨模块设计的草案和待确认事项维护在：
+跨模块设计文档维护在：
 
-- `docs/architecture.md`。
-- `docs/decisions/0004-cross-module-contracts.md`。
+- `docs/requirements/integrations/`。
 
-任务书中的跨模块示例和 `docs/architecture.md` 中记录的其他候选链路都只是草案，不是已确认的最终实现。具体触发条件、状态、接口和回滚方式必须在 ADR 中确认后再实现。
+任务书中的跨模块示例和上述文档中记录的其他候选链路都只是草案，不是已确认的最终实现。具体触发条件、状态、接口和回滚方式必须在 ADR 中确认后再实现。
 
 所有跨模块设计都必须遵守：
 
