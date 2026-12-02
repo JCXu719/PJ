@@ -1,0 +1,64 @@
+name: campus-resource-platform
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-campus_resource}
+      MYSQL_USER: ${MYSQL_USER:-campus}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    # 不映射 ports，MySQL 只在内部网络使用
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$${MYSQL_USER} -p$${MYSQL_PASSWORD} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  flyway:
+    image: flyway/flyway:10
+    command:
+      - "-url=jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-campus_resource}?useSSL=false&allowPublicKeyRetrieval=true"
+      - "-user=${MYSQL_USER:-campus}"
+      - "-password=${MYSQL_PASSWORD}"
+      - "-connectRetries=60"
+      - "-locations=filesystem:/flyway/sql/migration,filesystem:/flyway/sql/seed"
+      - "migrate"
+    volumes:
+      - ../database:/flyway/sql:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  backend:
+    # 镜像由 GitHub Actions 构建并推送到 SWR，服务器只负责拉取
+    image: ${SWR_REGISTRY}/${SWR_ORG}/backend:${TAG:-latest}
+    restart: unless-stopped
+    environment:
+      DB_URL: "jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-campus_resource}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai"
+      DB_USERNAME: ${MYSQL_USER:-campus}
+      DB_PASSWORD: ${MYSQL_PASSWORD}
+      SERVER_PORT: 8080
+    # 只绑定本机回环地址，供服务器本地健康检查，不暴露到公网
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      flyway:
+        condition: service_completed_successfully
+      mysql:
+        condition: service_healthy
+
+  frontend:
+    image: ${SWR_REGISTRY}/${SWR_ORG}/frontend:${TAG:-latest}
+    restart: unless-stopped
+    # 只有前端对公网开放 80 端口
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+
+volumes:
+  mysql-data:
