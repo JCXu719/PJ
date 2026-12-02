@@ -76,3 +76,37 @@ jobs:
           else
             echo "No versioned migrations yet."
           fi
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: [backend, frontend, database]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 登录 SWR
+        run: echo "${{ secrets.SWR_PASSWORD }}" |
+          docker login ${{ secrets.SWR_REGISTRY }} -u ${{ secrets.SWR_USERNAME }} --password-stdin
+
+      - name: 构建并推送镜像
+        run: |
+          R=${{ secrets.SWR_REGISTRY }}/campus
+          docker build -f deploy/backend.Dockerfile  -t $R/backend:${{ github.sha }}  .
+          docker build -f deploy/frontend.Dockerfile -t $R/frontend:${{ github.sha }} .
+          docker push $R/backend:${{ github.sha }}
+          docker push $R/frontend:${{ github.sha }}
+
+      - name: 部署到服务器
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.ECS_HOST }}
+          username: ${{ secrets.ECS_USER }}
+          key: ${{ secrets.ECS_SSH_KEY }}
+          script: |
+            cd /opt/campus-resource-platform
+            git pull
+            export TAG=${{ github.sha }}
+            docker compose -f deploy/docker-compose.prod.yml --env-file .env pull
+            docker compose -f deploy/docker-compose.prod.yml --env-file .env up -d
+            curl -f http://127.0.0.1:8080/actuator/health
