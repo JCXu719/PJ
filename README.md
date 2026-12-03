@@ -1,7 +1,3 @@
-# campus-resource-platform
-
-工程伦理 PJ 的校园资源服务平台，采用前后端分离和模块化单体后端。
-
 ## 当前骨架
 
 - `frontend/`：Vue 3 + Element Plus + Vite 前端。
