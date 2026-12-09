@@ -1,0 +1,2178 @@
+openapi: 3.0.1
+info:
+  title: common-layer-D-rbac-auth
+  description: >-
+    校园资源服务平台 · 公共层 D · 基于 RBAC 的身份与权限接口集合。
+
+
+    来源：docs/requirements/common-layer/rbac-auth.md、database/temp/rbac_auth_tables.sql。
+
+
+    导入方式：Apifox → 项目设置 → 导入数据 → Postman，上传本 JSON。Collection
+    会映射为模块「公共层D-RBAC」，文件夹保留为目录，请求导入为接口，保存的响应示例可在接口中另存为用例。
+
+
+    环境：collection 变量 baseUrl 默认 http://localhost:8080/api/v1，请按实际环境修改。
+
+
+    运行顺序建议：注册 → 公共字典 → 登录（普通用户）→ 登录（超管，自动写入 adminToken）→ 个人信息 → 用户管理。
+
+
+    鉴权：除注册、登录、院系列表外均需 Bearer 令牌；普通接口使用 token，超管接口使用 adminToken。
+
+
+    用例编号规则：TC-模块-序号，异常用例以保存的响应示例形式给出，期望状态码与错误码见用例名称。
+  version: 1.0.0
+tags: []
+paths:
+  /auth/register:
+    post:
+      summary: 用户注册（D-R-001）
+      deprecated: false
+      description: >-
+        D-R-001 用户注册。注册成功直接发放登录凭证（无需重复登录）。
+
+        默认身份只能是 STUDENT / TEACHER / MAINTENANCE_WORKER；学生、教师必须填写
+        departmentId，维修人员可不填。
+
+        用例：TC-REG-001~007（见下方保存的响应示例）。
+
+        注意：保存的示例用于展示异常响应，导入 Apifox 后可将示例另存为用例并按示例中的状态码调整断言。
+      tags: []
+      parameters:
+        - name: Content-Type
+          in: header
+          description: ''
+          required: true
+          example: application/json
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+                userNo:
+                  type: string
+                realName:
+                  type: string
+                phone:
+                  type: string
+                email:
+                  type: string
+                departmentId:
+                  type: integer
+                userType:
+                  type: string
+              required:
+                - username
+                - password
+                - userNo
+                - realName
+                - phone
+                - email
+                - departmentId
+                - userType
+            example:
+              username: '{{regUsername}}'
+              password: Student@123
+              userNo: '{{regUserNo}}'
+              realName: 测试学生
+              phone: '{{regPhone}}'
+              email: test.student@campus.edu.cn
+              departmentId: 1
+              userType: STUDENT
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accessToken:
+                    type: string
+                  tokenType:
+                    type: string
+                  expiresIn:
+                    type: integer
+                  user:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                      username:
+                        type: string
+                      userNo:
+                        type: string
+                      realName:
+                        type: string
+                      phone:
+                        type: string
+                      email:
+                        type: string
+                      department:
+                        type: object
+                        properties:
+                          departmentId:
+                            type: integer
+                          departmentCode:
+                            type: string
+                          departmentName:
+                            type: string
+                        required:
+                          - departmentId
+                          - departmentCode
+                          - departmentName
+                      roles:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            roleCode:
+                              type: string
+                            roleName:
+                              type: string
+                            scopeType:
+                              type: string
+                            scopeRefId:
+                              type: 'null'
+                      createdAt:
+                        type: string
+                      updatedAt:
+                        type: string
+                    required:
+                      - id
+                      - username
+                      - userNo
+                      - realName
+                      - phone
+                      - email
+                      - department
+                      - roles
+                      - createdAt
+                      - updatedAt
+                required:
+                  - accessToken
+                  - tokenType
+                  - expiresIn
+                  - user
+              example:
+                accessToken: >-
+                  eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMDEiLCJleHAiOjE3NjUwMDcyMDB9.demo-signature
+                tokenType: Bearer
+                expiresIn: 7200
+                user:
+                  id: 101
+                  username: stu20260001
+                  userNo: '20260001'
+                  realName: 测试学生
+                  phone: '13800000001'
+                  email: zhangsan@campus.edu.cn
+                  department:
+                    departmentId: 1
+                    departmentCode: CS
+                    departmentName: 计算机学院
+                  roles:
+                    - roleCode: STUDENT
+                      roleName: 学生
+                      scopeType: GLOBAL
+                      scopeRefId: null
+                  createdAt: '2026-12-06T09:30:00Z'
+                  updatedAt: '2026-12-06T09:30:00Z'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                  fieldErrors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        field:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - field
+                        - message
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+                  - fieldErrors
+              example:
+                code: VALIDATION_ERROR
+                message: 请求参数校验失败
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/auth/register
+                fieldErrors:
+                  - field: username
+                    message: 用户名长度必须为 4-50 个字符
+                  - field: password
+                    message: 密码长度必须为 8-64 个字符，且同时包含字母和数字
+                  - field: phone
+                    message: 手机号格式不正确
+                  - field: email
+                    message: 邮箱格式不正确
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: USERNAME_EXISTS
+                message: 用户名已被占用
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/auth/register
+      security: []
+  /auth/login:
+    post:
+      summary: 用户登录（D-R-001）
+      deprecated: false
+      description: >-
+        D-R-001 用户登录。正确用户名密码返回有效期为 2 小时的登录凭证；用户名不存在与密码错误返回同一提示，避免账号枚举。
+
+        用例：TC-LOGIN-001~006。
+
+        脚本说明：登录成功后自动写入 token/userId；若登录用户包含 SUPER_ADMIN，则同时写入
+        adminToken/adminUserId。
+      tags: []
+      parameters:
+        - name: Content-Type
+          in: header
+          description: ''
+          required: true
+          example: application/json
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+              required:
+                - username
+                - password
+            example:
+              username: '{{regUsername}}'
+              password: Student@123
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accessToken:
+                    type: string
+                  tokenType:
+                    type: string
+                  expiresIn:
+                    type: integer
+                  user:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                      username:
+                        type: string
+                      userNo:
+                        type: string
+                      realName:
+                        type: string
+                      phone:
+                        type: string
+                      email:
+                        type: string
+                      department:
+                        type: object
+                        properties:
+                          departmentId:
+                            type: integer
+                          departmentCode:
+                            type: string
+                          departmentName:
+                            type: string
+                        required:
+                          - departmentId
+                          - departmentCode
+                          - departmentName
+                      roles:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            roleCode:
+                              type: string
+                            roleName:
+                              type: string
+                            scopeType:
+                              type: string
+                            scopeRefId:
+                              type: 'null'
+                      createdAt:
+                        type: string
+                      updatedAt:
+                        type: string
+                    required:
+                      - id
+                      - username
+                      - userNo
+                      - realName
+                      - phone
+                      - email
+                      - department
+                      - roles
+                      - createdAt
+                      - updatedAt
+                required:
+                  - accessToken
+                  - tokenType
+                  - expiresIn
+                  - user
+              example:
+                accessToken: >-
+                  eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMDEiLCJleHAiOjE3NjUwMDcyMDB9.demo-signature
+                tokenType: Bearer
+                expiresIn: 7200
+                user:
+                  id: 101
+                  username: stu20260001
+                  userNo: '20260001'
+                  realName: 张三
+                  phone: '13800000001'
+                  email: zhangsan@campus.edu.cn
+                  department:
+                    departmentId: 1
+                    departmentCode: CS
+                    departmentName: 计算机学院
+                  roles:
+                    - roleCode: STUDENT
+                      roleName: 学生
+                      scopeType: GLOBAL
+                      scopeRefId: null
+                  createdAt: '2026-12-06T09:30:00Z'
+                  updatedAt: '2026-12-06T09:30:00Z'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                  fieldErrors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        field:
+                          type: string
+                        message:
+                          type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+                  - fieldErrors
+              example:
+                code: VALIDATION_ERROR
+                message: 请求参数校验失败
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/auth/login
+                fieldErrors:
+                  - field: password
+                    message: 密码不能为空
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: AUTH_INVALID_CREDENTIALS
+                message: 用户名或密码错误
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/auth/login
+      security: []
+  /auth/logout:
+    post:
+      summary: 用户退出（D-R-003）
+      deprecated: false
+      description: |-
+        D-R-003 用户退出。退出后原登录凭证立即失效，继续使用返回 401 AUTH_TOKEN_REVOKED。
+        实现提示：无状态 JWT 需要撤销机制（黑名单或会话表），当前建表脚本未包含令牌表，落地前需确认方案。
+      tags: []
+      parameters: []
+      responses:
+        '204':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: AUTH_TOKEN_MISSING
+                message: 未提供登录凭证
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/auth/logout
+      security:
+        - bearer: []
+  /auth/me:
+    get:
+      summary: 获取当前用户信息（D-R-002 / D-R-004）
+      deprecated: false
+      description: |-
+        D-R-002 / D-R-004 身份认证与查看本人信息。凭证有效时返回用户基本信息、角色及授权范围。
+        用例：TC-ME-001~005。
+      tags: []
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  username:
+                    type: string
+                  userNo:
+                    type: string
+                  realName:
+                    type: string
+                  phone:
+                    type: string
+                  email:
+                    type: string
+                  department:
+                    type: object
+                    properties:
+                      departmentId:
+                        type: integer
+                      departmentCode:
+                        type: string
+                      departmentName:
+                        type: string
+                    required:
+                      - departmentId
+                      - departmentCode
+                      - departmentName
+                  roles:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        roleCode:
+                          type: string
+                        roleName:
+                          type: string
+                        scopeType:
+                          type: string
+                        scopeRefId:
+                          type: 'null'
+                  createdAt:
+                    type: string
+                  updatedAt:
+                    type: string
+                required:
+                  - id
+                  - username
+                  - userNo
+                  - realName
+                  - phone
+                  - email
+                  - department
+                  - roles
+                  - createdAt
+                  - updatedAt
+              example:
+                id: 101
+                username: stu20260001
+                userNo: '20260001'
+                realName: 张三
+                phone: '13800000001'
+                email: zhangsan@campus.edu.cn
+                department:
+                  departmentId: 1
+                  departmentCode: CS
+                  departmentName: 计算机学院
+                roles:
+                  - roleCode: STUDENT
+                    roleName: 学生
+                    scopeType: GLOBAL
+                    scopeRefId: null
+                createdAt: '2026-12-06T09:30:00Z'
+                updatedAt: '2026-12-06T09:30:00Z'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: AUTH_TOKEN_MISSING
+                message: 未提供登录凭证
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/auth/me
+      security:
+        - bearer: []
+  /auth/roles:
+    get:
+      summary: 获取当前用户角色（D-R-008）
+      deprecated: false
+      description: |-
+        D-R-008 角色权限校验：返回当前用户角色、角色编码与授权范围，供前端展示与 M1/M2/M3 判断权限。
+        用例：TC-ROLE-001~002。
+      tags: []
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  userId:
+                    type: integer
+                  roles:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        roleCode:
+                          type: string
+                        roleName:
+                          type: string
+                        scopeType:
+                          type: string
+                        scopeRefId:
+                          type: integer
+                          nullable: true
+                      required:
+                        - roleCode
+                        - roleName
+                        - scopeType
+                        - scopeRefId
+                required:
+                  - userId
+                  - roles
+              example:
+                userId: 101
+                roles:
+                  - roleCode: TEACHER
+                    roleName: 教师
+                    scopeType: GLOBAL
+                    scopeRefId: null
+                  - roleCode: DEPARTMENT_APPROVER
+                    roleName: 院系审批员
+                    scopeType: DEPARTMENT
+                    scopeRefId: 1
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: AUTH_TOKEN_MISSING
+                message: 未提供登录凭证
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/auth/roles
+      security:
+        - bearer: []
+  /departments:
+    get:
+      summary: 查询院系列表（D-R-001 注册依赖）
+      deprecated: false
+      description: |-
+        院系列表，供注册页与个人信息页选择所属院系。公开接口，无需登录。
+        用例：TC-DEPT-001。
+      tags: []
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    departmentId:
+                      type: integer
+                    departmentCode:
+                      type: string
+                    departmentName:
+                      type: string
+                  required:
+                    - departmentId
+                    - departmentCode
+                    - departmentName
+              example:
+                - departmentId: 1
+                  departmentCode: CS
+                  departmentName: 计算机学院
+                - departmentId: 2
+                  departmentCode: EE
+                  departmentName: 电子信息学院
+                - departmentId: 3
+                  departmentCode: ME
+                  departmentName: 机械工程学院
+      security: []
+  /users/userId:
+    get:
+      summary: 查看本人信息（D-R-004）
+      deprecated: false
+      description: |-
+        D-R-004 查看用户信息。普通用户只能查看本人；超级管理员可查看任意用户。
+        用例：TC-USERGET-001~004。
+      tags: []
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  username:
+                    type: string
+                  userNo:
+                    type: string
+                  realName:
+                    type: string
+                  phone:
+                    type: string
+                  email:
+                    type: string
+                  department:
+                    type: object
+                    properties:
+                      departmentId:
+                        type: integer
+                      departmentCode:
+                        type: string
+                      departmentName:
+                        type: string
+                    required:
+                      - departmentId
+                      - departmentCode
+                      - departmentName
+                  roles:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        roleCode:
+                          type: string
+                        roleName:
+                          type: string
+                        scopeType:
+                          type: string
+                        scopeRefId:
+                          type: 'null'
+                  createdAt:
+                    type: string
+                  updatedAt:
+                    type: string
+                required:
+                  - id
+                  - username
+                  - userNo
+                  - realName
+                  - phone
+                  - email
+                  - department
+                  - roles
+                  - createdAt
+                  - updatedAt
+              example:
+                id: 101
+                username: stu20260001
+                userNo: '20260001'
+                realName: 张三
+                phone: '13800000001'
+                email: zhangsan@campus.edu.cn
+                department:
+                  departmentId: 1
+                  departmentCode: CS
+                  departmentName: 计算机学院
+                roles:
+                  - roleCode: STUDENT
+                    roleName: 学生
+                    scopeType: GLOBAL
+                    scopeRefId: null
+                createdAt: '2026-12-06T09:30:00Z'
+                updatedAt: '2026-12-06T09:30:00Z'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: AUTH_TOKEN_MISSING
+                message: 未提供登录凭证
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/101
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: AUTH_FORBIDDEN
+                message: 没有访问该资源的权限
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/102
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: USER_NOT_FOUND
+                message: 用户不存在
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/99999
+      security:
+        - bearer: []
+    put:
+      summary: 修改本人信息（D-R-005）
+      deprecated: false
+      description: |-
+        D-R-005 修改用户基本信息。普通用户只能修改本人，且不可修改角色、用户名、学号/工号；超级管理员可修改任意用户基本信息。
+        用例：TC-USERUPD-001~004。
+      tags: []
+      parameters:
+        - name: Content-Type
+          in: header
+          description: ''
+          required: true
+          example: application/json
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                realName:
+                  type: string
+                phone:
+                  type: string
+                email:
+                  type: string
+                departmentId:
+                  type: integer
+              required:
+                - realName
+                - phone
+                - email
+                - departmentId
+            example:
+              realName: 李四
+              phone: '13900000002'
+              email: lisi@campus.edu.cn
+              departmentId: 1
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  username:
+                    type: string
+                  userNo:
+                    type: string
+                  realName:
+                    type: string
+                  phone:
+                    type: string
+                  email:
+                    type: string
+                  department:
+                    type: object
+                    properties:
+                      departmentId:
+                        type: integer
+                      departmentCode:
+                        type: string
+                      departmentName:
+                        type: string
+                    required:
+                      - departmentId
+                      - departmentCode
+                      - departmentName
+                  roles:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        roleCode:
+                          type: string
+                        roleName:
+                          type: string
+                        scopeType:
+                          type: string
+                        scopeRefId:
+                          type: 'null'
+                  createdAt:
+                    type: string
+                  updatedAt:
+                    type: string
+                required:
+                  - id
+                  - username
+                  - userNo
+                  - realName
+                  - phone
+                  - email
+                  - department
+                  - roles
+                  - createdAt
+                  - updatedAt
+              example:
+                id: 101
+                username: stu20260001
+                userNo: '20260001'
+                realName: 李四
+                phone: '13900000002'
+                email: lisi@campus.edu.cn
+                department:
+                  departmentId: 1
+                  departmentCode: CS
+                  departmentName: 计算机学院
+                roles:
+                  - roleCode: STUDENT
+                    roleName: 学生
+                    scopeType: GLOBAL
+                    scopeRefId: null
+                createdAt: '2026-12-06T09:30:00Z'
+                updatedAt: '2026-12-06T09:30:00Z'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                  fieldErrors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        field:
+                          type: string
+                        message:
+                          type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+                  - fieldErrors
+              example:
+                code: UNSUPPORTED_FIELD
+                message: 不允许修改角色、用户名或学号/工号
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/101
+                fieldErrors:
+                  - field: roles
+                    message: 普通用户不能修改角色
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: AUTH_FORBIDDEN
+                message: 没有访问该资源的权限
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/102
+      security:
+        - bearer: []
+  /users/userId/password:
+    put:
+      summary: 修改本人密码（D-R-005）
+      deprecated: false
+      description: |-
+        D-R-005 修改密码。本人修改必须校验旧密码；超级管理员重置他人密码时无需旧密码。
+        用例：TC-PWD-001~004。
+      tags: []
+      parameters:
+        - name: Content-Type
+          in: header
+          description: ''
+          required: true
+          example: application/json
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                oldPassword:
+                  type: string
+                newPassword:
+                  type: string
+              required:
+                - oldPassword
+                - newPassword
+            example:
+              oldPassword: Student@123
+              newPassword: Student@456
+      responses:
+        '204':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: USER_OLD_PASSWORD_MISMATCH
+                message: 旧密码不正确
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/101/password
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: AUTH_FORBIDDEN
+                message: 没有访问该资源的权限
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/102/password
+      security:
+        - bearer: []
+  /users:
+    get:
+      summary: 查询用户列表（D-R-004）
+      deprecated: false
+      description: |-
+        D-R-004 超级管理员查询用户列表，支持关键字、角色、院系筛选与分页。
+        用例：TC-USERLIST-001~005。
+        脚本说明：首次运行会把返回的第一个用户 ID 写入 targetUserId（注册接口也会写入）。
+      tags: []
+      parameters:
+        - name: page
+          in: query
+          description: ''
+          required: true
+          example: '1'
+          schema:
+            type: string
+        - name: size
+          in: query
+          description: ''
+          required: true
+          example: '20'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        username:
+                          type: string
+                        userNo:
+                          type: string
+                        realName:
+                          type: string
+                        phone:
+                          type: string
+                        email:
+                          type: string
+                        departmentId:
+                          type: integer
+                        departmentName:
+                          type: string
+                        roles:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              roleCode:
+                                type: string
+                              scopeType:
+                                type: string
+                            required:
+                              - roleCode
+                              - scopeType
+                        createdAt:
+                          type: string
+                      required:
+                        - id
+                        - username
+                        - userNo
+                        - realName
+                        - phone
+                        - email
+                        - departmentId
+                        - departmentName
+                        - roles
+                        - createdAt
+                  page:
+                    type: integer
+                  size:
+                    type: integer
+                  total:
+                    type: integer
+                required:
+                  - items
+                  - page
+                  - size
+                  - total
+              example:
+                items:
+                  - id: 101
+                    username: stu20260001
+                    userNo: '20260001'
+                    realName: 张三
+                    phone: '13800000001'
+                    email: zhangsan@campus.edu.cn
+                    departmentId: 1
+                    departmentName: 计算机学院
+                    roles:
+                      - roleCode: STUDENT
+                        scopeType: GLOBAL
+                    createdAt: '2026-12-06T09:30:00Z'
+                  - id: 102
+                    username: teach20260002
+                    userNo: T20260002
+                    realName: 王老师
+                    phone: '13800000002'
+                    email: wang@campus.edu.cn
+                    departmentId: 1
+                    departmentName: 计算机学院
+                    roles:
+                      - roleCode: TEACHER
+                        scopeType: GLOBAL
+                    createdAt: '2026-12-06T09:35:00Z'
+                page: 1
+                size: 20
+                total: 2
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                  fieldErrors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        field:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - field
+                        - message
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+                  - fieldErrors
+              example:
+                code: VALIDATION_ERROR
+                message: 请求参数校验失败
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users
+                fieldErrors:
+                  - field: page
+                    message: 页码必须大于 0
+                  - field: size
+                    message: 每页数量必须在 1-100 之间
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: AUTH_FORBIDDEN
+                message: 没有访问该资源的权限
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users
+      security:
+        - bearer: []
+  /users/targetUserId:
+    get:
+      summary: 查看指定用户（D-R-004）
+      deprecated: false
+      description: D-R-004 超级管理员查看指定用户信息。用例：TC-USERADMINGET-001~003。
+      tags: []
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  username:
+                    type: string
+                  userNo:
+                    type: string
+                  realName:
+                    type: string
+                  phone:
+                    type: string
+                  email:
+                    type: string
+                  department:
+                    type: object
+                    properties:
+                      departmentId:
+                        type: integer
+                      departmentCode:
+                        type: string
+                      departmentName:
+                        type: string
+                    required:
+                      - departmentId
+                      - departmentCode
+                      - departmentName
+                  roles:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        roleCode:
+                          type: string
+                        roleName:
+                          type: string
+                        scopeType:
+                          type: string
+                        scopeRefId:
+                          type: 'null'
+                  createdAt:
+                    type: string
+                  updatedAt:
+                    type: string
+                required:
+                  - id
+                  - username
+                  - userNo
+                  - realName
+                  - phone
+                  - email
+                  - department
+                  - roles
+                  - createdAt
+                  - updatedAt
+              example:
+                id: 101
+                username: stu20260001
+                userNo: '20260001'
+                realName: 张三
+                phone: '13800000001'
+                email: zhangsan@campus.edu.cn
+                department:
+                  departmentId: 1
+                  departmentCode: CS
+                  departmentName: 计算机学院
+                roles:
+                  - roleCode: STUDENT
+                    roleName: 学生
+                    scopeType: GLOBAL
+                    scopeRefId: null
+                createdAt: '2026-12-06T09:30:00Z'
+                updatedAt: '2026-12-06T09:30:00Z'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: AUTH_FORBIDDEN
+                message: 没有访问该资源的权限
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/102
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: USER_NOT_FOUND
+                message: 用户不存在
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/99999
+      security:
+        - bearer: []
+    put:
+      summary: 修改指定用户信息（D-R-005）
+      deprecated: false
+      description: |-
+        D-R-005 超级管理员修改指定用户基本信息（不含密码与角色）。
+        用例：TC-USERADMINUPD-001~003。
+      tags: []
+      parameters:
+        - name: Content-Type
+          in: header
+          description: ''
+          required: true
+          example: application/json
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                realName:
+                  type: string
+                phone:
+                  type: string
+                email:
+                  type: string
+              required:
+                - realName
+                - phone
+                - email
+            example:
+              realName: 赵六
+              phone: '13900000003'
+              email: zhaoliu@campus.edu.cn
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  username:
+                    type: string
+                  userNo:
+                    type: string
+                  realName:
+                    type: string
+                  phone:
+                    type: string
+                  email:
+                    type: string
+                  department:
+                    type: object
+                    properties:
+                      departmentId:
+                        type: integer
+                      departmentCode:
+                        type: string
+                      departmentName:
+                        type: string
+                    required:
+                      - departmentId
+                      - departmentCode
+                      - departmentName
+                  roles:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        roleCode:
+                          type: string
+                        roleName:
+                          type: string
+                        scopeType:
+                          type: string
+                        scopeRefId:
+                          type: 'null'
+                  createdAt:
+                    type: string
+                  updatedAt:
+                    type: string
+                required:
+                  - id
+                  - username
+                  - userNo
+                  - realName
+                  - phone
+                  - email
+                  - department
+                  - roles
+                  - createdAt
+                  - updatedAt
+              example:
+                id: 101
+                username: stu20260001
+                userNo: '20260001'
+                realName: 赵六
+                phone: '13900000003'
+                email: zhaoliu@campus.edu.cn
+                department:
+                  departmentId: 1
+                  departmentCode: CS
+                  departmentName: 计算机学院
+                roles:
+                  - roleCode: STUDENT
+                    roleName: 学生
+                    scopeType: GLOBAL
+                    scopeRefId: null
+                createdAt: '2026-12-06T09:30:00Z'
+                updatedAt: '2026-12-06T09:30:00Z'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                  fieldErrors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        field:
+                          type: string
+                        message:
+                          type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+                  - fieldErrors
+              example:
+                code: UNSUPPORTED_FIELD
+                message: 不允许修改角色、用户名或学号/工号
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/101
+                fieldErrors:
+                  - field: roleCode
+                    message: 请通过角色分配接口修改角色
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: USER_NOT_FOUND
+                message: 用户不存在
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/99999
+      security:
+        - bearer: []
+    delete:
+      summary: 删除用户（D-R-006）
+      deprecated: false
+      description: |-
+        D-R-006 超级管理员删除用户。删除后用户无法登录、其角色关联级联删除、已签发令牌失效；不允许删除当前登录账号。
+        用例：TC-USERDEL-001~004。
+        注意：本请求会删除 targetUserId 指向的测试账号，建议放在流程最后执行。
+      tags: []
+      parameters: []
+      responses:
+        '204':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: AUTH_FORBIDDEN
+                message: 没有访问该资源的权限
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/102
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: USER_NOT_FOUND
+                message: 用户不存在
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/99999
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: SELF_DELETE_FORBIDDEN
+                message: 不允许删除当前登录的超级管理员账号
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/1
+      security:
+        - bearer: []
+  /users/targetUserId/password:
+    put:
+      summary: 修改指定用户密码（D-R-005）
+      deprecated: false
+      description: |-
+        D-R-005 超级管理员重置他人密码，无需旧密码。普通用户调用返回 403。
+        用例：TC-PWD-005~007。
+      tags: []
+      parameters:
+        - name: Content-Type
+          in: header
+          description: ''
+          required: true
+          example: application/json
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                newPassword:
+                  type: string
+              required:
+                - newPassword
+            example:
+              newPassword: Reset@1234
+      responses:
+        '204':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                  fieldErrors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        field:
+                          type: string
+                        message:
+                          type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+                  - fieldErrors
+              example:
+                code: VALIDATION_ERROR
+                message: 请求参数校验失败
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/101/password
+                fieldErrors:
+                  - field: newPassword
+                    message: 密码长度必须为 8-64 个字符，且同时包含字母和数字
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: AUTH_FORBIDDEN
+                message: 没有访问该资源的权限
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/102/password
+      security:
+        - bearer: []
+  /users/targetUserId/roles:
+    get:
+      summary: 查看用户角色（D-R-007）
+      deprecated: false
+      description: |-
+        D-R-007 查看指定用户角色与授权范围；本人也可查看自己的角色。
+        用例：TC-USERROLE-001~003。
+      tags: []
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  userId:
+                    type: integer
+                  roles:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        roleCode:
+                          type: string
+                        roleName:
+                          type: string
+                        scopeType:
+                          type: string
+                        scopeRefId:
+                          type: 'null'
+                required:
+                  - userId
+                  - roles
+              example:
+                userId: 101
+                roles:
+                  - roleCode: STUDENT
+                    roleName: 学生
+                    scopeType: GLOBAL
+                    scopeRefId: null
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: AUTH_FORBIDDEN
+                message: 没有访问该资源的权限
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/102/roles
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: USER_NOT_FOUND
+                message: 用户不存在
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/99999/roles
+      security:
+        - bearer: []
+    put:
+      summary: 分配/撤销用户角色（D-R-007）
+      deprecated: false
+      description: >-
+        D-R-007 超级管理员分配/撤销用户角色（全量替换语义：请求中的 roles 即最终角色集合）。
+
+        规则：角色可任意叠加，同一 (roleCode, scopeType, scopeRefId) 不得重复；GLOBAL 的 scopeRefId
+        必须为空，DEPARTMENT/ROOM 必须填写 scopeRefId；不允许撤销自己的 SUPER_ADMIN。
+
+        用例：TC-USERROLEPUT-001~010。
+      tags: []
+      parameters:
+        - name: Content-Type
+          in: header
+          description: ''
+          required: true
+          example: application/json
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                roles:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      roleCode:
+                        type: string
+                      scopeType:
+                        type: string
+                      scopeRefId:
+                        type: integer
+                        nullable: true
+                    required:
+                      - roleCode
+                      - scopeType
+                      - scopeRefId
+              required:
+                - roles
+            example:
+              roles:
+                - roleCode: STUDENT
+                  scopeType: GLOBAL
+                  scopeRefId: null
+                - roleCode: TEACHER
+                  scopeType: GLOBAL
+                  scopeRefId: null
+                - roleCode: DEPARTMENT_APPROVER
+                  scopeType: DEPARTMENT
+                  scopeRefId: 1
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  userId:
+                    type: integer
+                  roles:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        roleCode:
+                          type: string
+                        roleName:
+                          type: string
+                        scopeType:
+                          type: string
+                        scopeRefId:
+                          type: integer
+                          nullable: true
+                      required:
+                        - roleCode
+                        - roleName
+                        - scopeType
+                        - scopeRefId
+                required:
+                  - userId
+                  - roles
+              example:
+                userId: 101
+                roles:
+                  - roleCode: STUDENT
+                    roleName: 学生
+                    scopeType: GLOBAL
+                    scopeRefId: null
+                  - roleCode: DEPARTMENT_APPROVER
+                    roleName: 院系审批员
+                    scopeType: DEPARTMENT
+                    scopeRefId: 1
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: DUPLICATE_ROLE_IN_REQUEST
+                message: 同一角色及授权范围不能重复分配
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/101/roles
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: AUTH_FORBIDDEN
+                message: 没有访问该资源的权限
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/102/roles
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: USER_NOT_FOUND
+                message: 用户不存在
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/99999/roles
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - code
+                  - message
+                  - timestamp
+                  - path
+              example:
+                code: SELF_SUPER_ADMIN_REQUIRED
+                message: 不能撤销当前登录账号的超级管理员角色
+                timestamp: '2026-12-06T10:00:00Z'
+                path: /api/v1/users/1/roles
+      security:
+        - bearer: []
+components:
+  schemas: {}
+  responses: {}
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+servers: []
+security: []
