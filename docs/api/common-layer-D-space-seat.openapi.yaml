@@ -1,0 +1,2042 @@
+openapi: 3.0.1
+info:
+  title: common-layer-D-space-seat
+  description: >
+    本契约由 M1 组（王崧宇、赖品亨）负责维护，对应需求文档 `docs/requirements/common-layer/space-seat.md`
+
+    （`D-S-001` ~ `D-S-010`）及数据库迁移脚本 `database/migration/V1__init_schema.sql`
+
+    （`d_room`、`d_seat`、`d_room_opening_time`）。
+
+
+    ## 约定说明
+
+    - **对外接口**：统一前缀 `/api/v1`，需携带 `Authorization: Bearer <JWT>`，由 D-RBAC
+    校验身份与授权范围。
+
+    - **内部接口**：统一前缀 `/internal/v1`，仅供 M1/M2/M3 后端跨模块调用，Nginx 不对外网暴露，需携带
+    `X-Internal-Token` 服务间鉴权头。
+
+    - **时间格式**：`DATETIME` 采用北京时间 ISO-8601（如 `2026-12-08T09:00:00+08:00`），`TIME`
+    采用 `HH:mm:ss`（如 `08:00:00`）。
+
+    - **统一响应**：成功直接返回业务 JSON（分页统一 `{ items, page, size, total }`）；失败返回对应
+    HTTP 4xx 状态码及稳定业务错误码 `{ code, message, timestamp, path }`（400 附带 `fieldErrors`），绝不暴露堆栈、SQL 或内部路径。
+
+    - **操作审计**：所有写操作（登记、修改、停用、恢复、注销、配置开放时间）均接入 D 公共操作审计（`D-A-001`）。
+  version: 1.0.0
+tags:
+  - name: 01 空间与自习室管理
+  - name: 02 座位管理
+  - name: 03 开放时间配置
+  - name: 04 跨模块内部查询
+paths:
+  /rooms:
+    get:
+      summary: 条件查询空间列表 (D-S-001/005/009)
+      deprecated: false
+      description: >
+        D-S-001/005/009 按校区、楼宇、楼层、空间类型、所属院系、基础状态及关键词分页查询空间与自习室。
+
+        - 学生视角（`STUDENT`）：自动隐藏无权限的其他院系自习室，仅返回全校开放（`departmentId` 为空）与本院系空间，默认仅展示
+        `NORMAL`。
+
+        - 教室管理员（`CLASSROOM_ADMIN`）在 `viewMode=ADMIN` 下仅返回其 `ROOM` 授权范围内的空间。
+
+        - 运营管理员 / 超级管理员可查看全校所有空间及全部状态。
+
+        用例：`TC-DS-ROOMLIST-001~002`。
+      operationId: listRooms
+      tags:
+        - 01 空间与自习室管理
+      parameters:
+        - name: campus
+          in: query
+          description: 所属校区精确筛选
+          required: false
+          example: ''
+          schema:
+            type: string
+            maxLength: 50
+            example: 邯郸校区
+        - name: building
+          in: query
+          description: 所属楼宇或区域
+          required: false
+          example: ''
+          schema:
+            type: string
+            maxLength: 50
+            example: 第一教学楼
+        - name: floor
+          in: query
+          description: 所在楼层
+          required: false
+          example: ''
+          schema:
+            type: integer
+            format: int32
+            example: 1
+        - name: roomType
+          in: query
+          description: 空间类型
+          required: false
+          example: {}
+          schema:
+            $ref: '#/components/schemas/RoomType'
+        - name: departmentId
+          in: query
+          description: 所属院系 ID（学生不可借此越权查询他院系）
+          required: false
+          example: ''
+          schema:
+            type: integer
+            format: int64
+            example: 1
+        - name: status
+          in: query
+          description: 基础状态筛选（普通学生默认仅查 NORMAL）
+          required: false
+          example: {}
+          schema:
+            $ref: '#/components/schemas/ResourceStatus'
+        - name: keyword
+          in: query
+          description: 空间编号或名称模糊搜索
+          required: false
+          example: ''
+          schema:
+            type: string
+            maxLength: 100
+            example: A101
+        - name: viewMode
+          in: query
+          description: 查询视角：PUBLIC（普通用户查询开放空间）或 ADMIN（管理员按授权范围查询）
+          required: false
+          example: ''
+          schema:
+            type: string
+            enum:
+              - PUBLIC
+              - ADMIN
+            default: PUBLIC
+        - name: page
+          in: query
+          description: 页码（从 1 开始）
+          required: false
+          example: ''
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+            example: 1
+        - name: size
+          in: query
+          description: 每页数量（1~100，与 D-RBAC 统一）
+          required: false
+          example: ''
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+            example: 20
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomPageResponse'
+              examples:
+                success:
+                  summary: 返回空间分页列表
+                  value:
+                    items:
+                      - id: 101
+                        roomCode: HD-J1-A101
+                        roomName: 第一教学楼 A101
+                        campus: 邯郸校区
+                        building: 第一教学楼
+                        floor: 1
+                        roomType: CLASSROOM
+                        departmentId: null
+                        departmentName: null
+                        capacity: 60
+                        status: NORMAL
+                        statusReason: null
+                        createdAt: '2026-12-08T09:00:00Z'
+                        updatedAt: '2026-12-08T09:00:00Z'
+                      - id: 102
+                        roomCode: HD-LIB-301
+                        roomName: 计算机学院 301 自习室
+                        campus: 邯郸校区
+                        building: 交叉二号楼
+                        floor: 3
+                        roomType: OTHER_STUDY
+                        departmentId: 1
+                        departmentName: 计算机学院
+                        capacity: 40
+                        status: NORMAL
+                        statusReason: null
+                        createdAt: '2026-12-08T09:05:00Z'
+                        updatedAt: '2026-12-08T09:05:00Z'
+                    page: 1
+                    size: 20
+                    total: 2
+          headers: {}
+        '400':
+          $ref: '#/components/responses/ValidationError'
+          description: 请求有误（参数校验失败）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: 未登录或登录凭证已失效（过期/已退出）
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: 权限不足或超出角色授权范围（院系/教室范围不符）
+      security:
+        - bearerAuth: []
+    post:
+      summary: 登记新空间 (D-S-001/002/005)
+      deprecated: false
+      description: |
+        D-S-001/002/005/010 管理员登记新教室或自习室。仅允许 `SUPER_ADMIN` / `OPERATION_ADMIN`。
+        - 校验 `roomCode` 全系统唯一、`capacity > 0`、`roomType` 合法；
+        - 若填写 `departmentId`，校验院系存在；为空表示全校统一开放；
+        - 成功后默认状态为 `NORMAL` 并写入公共操作审计 `d_audit_log`。
+        用例：`TC-DS-ROOMCREATE-001~005`。
+      operationId: createRoom
+      tags:
+        - 01 空间与自习室管理
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRoomRequest'
+            examples:
+              campusClassroom:
+                value:
+                  roomCode: HD-J1-A101
+                  roomName: 第一教学楼 A101
+                  campus: 邯郸校区
+                  building: 第一教学楼
+                  floor: 1
+                  roomType: CLASSROOM
+                  departmentId: null
+                  capacity: 60
+                summary: 登记全校开放普通教室
+              deptStudyRoom:
+                value:
+                  roomCode: JW-CS-205
+                  roomName: 交叉二号楼 205 自习室
+                  campus: 江湾校区
+                  building: 交叉二号楼
+                  floor: 2
+                  roomType: OTHER_STUDY
+                  departmentId: 1
+                  capacity: 40
+                summary: 登记院系专属自习室
+        required: true
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomDTO'
+              examples:
+                created:
+                  summary: 返回新建空间
+                  value:
+                    id: 101
+                    roomCode: HD-J1-A101
+                    roomName: 第一教学楼 A101
+                    campus: 邯郸校区
+                    building: 第一教学楼
+                    floor: 1
+                    roomType: CLASSROOM
+                    departmentId: null
+                    departmentName: null
+                    capacity: 60
+                    status: NORMAL
+                    statusReason: null
+                    createdAt: '2026-12-08T10:00:00Z'
+                    updatedAt: '2026-12-08T10:00:00Z'
+          headers: {}
+        '400':
+          $ref: '#/components/responses/ValidationError'
+          description: 请求有误（参数校验失败）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: 未登录或登录凭证已失效（过期/已退出）
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: 权限不足或超出角色授权范围（院系/教室范围不符）
+        '409':
+          description: 业务冲突（空间编号重复）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                duplicateCode:
+                  summary: roomCode 已存在
+                  value:
+                    code: ROOM_CODE_DUPLICATE
+                    message: 空间编号 HD-J1-A101 已存在
+                    timestamp: '2026-12-08T10:00:00Z'
+                    path: /api/v1/rooms
+          headers: {}
+      security:
+        - bearerAuth: []
+  /rooms/{roomId}:
+    get:
+      summary: 查询单个空间详情 (D-S-001/005/009)
+      deprecated: false
+      description: >
+        D-S-001/005/009 返回空间基础信息、核定容量 `capacity`、开放范围、基础状态、每周开放时段 `openingTimes`
+        及座位汇总。
+
+        普通学生查询无权访问的其他院系专属空间返回 `403 AUTH_FORBIDDEN`。
+
+        用例：`TC-DS-ROOMDETAIL-001~003`。
+      operationId: getRoomDetail
+      tags:
+        - 01 空间与自习室管理
+      parameters:
+        - name: roomId
+          in: path
+          description: 空间主键 ID（对应 d_room.id）
+          required: true
+          example: ''
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            example: 101
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomDetailDTO'
+              examples:
+                success:
+                  summary: 返回空间完整详情
+                  value:
+                    id: 101
+                    roomCode: HD-J1-A101
+                    roomName: 第一教学楼 A101
+                    campus: 邯郸校区
+                    building: 第一教学楼
+                    floor: 1
+                    roomType: CLASSROOM
+                    departmentId: null
+                    departmentName: null
+                    capacity: 60
+                    status: NORMAL
+                    statusReason: null
+                    seatSummary:
+                      totalSeats: 60
+                      normalSeats: 58
+                      disabledSeats: 2
+                      retiredSeats: 0
+                    openingTimes:
+                      - id: 501
+                        roomId: 101
+                        weekday: 1
+                        openTime: '08:00:00'
+                        closeTime: '12:00:00'
+                        isEnabled: true
+                        createdAt: '2026-12-08T09:10:00Z'
+                        updatedAt: '2026-12-08T09:10:00Z'
+                      - id: 502
+                        roomId: 101
+                        weekday: 1
+                        openTime: '14:00:00'
+                        closeTime: '22:00:00'
+                        isEnabled: true
+                        createdAt: '2026-12-08T09:10:00Z'
+                        updatedAt: '2026-12-08T09:10:00Z'
+                    createdAt: '2026-12-08T09:00:00Z'
+                    updatedAt: '2026-12-08T09:00:00Z'
+          headers: {}
+        '400':
+          $ref: '#/components/responses/ValidationError'
+          description: 请求有误（参数校验失败）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: 未登录或登录凭证已失效（过期/已退出）
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: 权限不足或超出角色授权范围（院系/教室范围不符）
+        '404':
+          $ref: '#/components/responses/RoomNotFound'
+          description: 空间不存在
+      security:
+        - bearerAuth: []
+    put:
+      summary: 修改空间基础信息与容量 (D-S-001/002/005)
+      deprecated: false
+      description: >
+        D-S-001/002/005/010 允许 `SUPER_ADMIN`、`OPERATION_ADMIN` 或具有该教室 `ROOM`
+        授权范围的 `CLASSROOM_ADMIN` 调用。
+
+        - 修改名称、编号或位置不改变空间主键 `id`；
+
+        - 已注销（`RETIRED`）空间禁止修改（`409 ROOM_RETIRED`）；
+
+        - 校验 `roomCode` 不与其他空间冲突、`capacity > 0`；写入公共操作审计。
+
+        用例：`TC-DS-ROOMUPD-001~002`。
+      operationId: updateRoom
+      tags:
+        - 01 空间与自习室管理
+      parameters:
+        - name: roomId
+          in: path
+          description: 空间主键 ID（对应 d_room.id）
+          required: true
+          example: ''
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            example: 101
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRoomRequest'
+            examples:
+              updateCapacityAndName:
+                value:
+                  roomCode: HD-J1-A101
+                  roomName: 第一教学楼 A101（智慧教室）
+                  campus: 邯郸校区
+                  building: 第一教学楼
+                  floor: 1
+                  roomType: CLASSROOM
+                  departmentId: null
+                  capacity: 64
+                summary: 更新教室名称和核定容量
+        required: true
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomDTO'
+          headers: {}
+        '400':
+          $ref: '#/components/responses/ValidationError'
+          description: 请求有误（参数校验失败）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: 未登录或登录凭证已失效（过期/已退出）
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: 权限不足或超出角色授权范围（院系/教室范围不符）
+        '404':
+          $ref: '#/components/responses/RoomNotFound'
+          description: 空间不存在
+        '409':
+          description: 业务冲突（空间已注销或编号冲突）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                roomRetired:
+                  summary: 已注销空间禁止修改
+                  value:
+                    code: ROOM_RETIRED
+                    message: 空间已注销，不允许修改基础信息
+                    timestamp: '2026-12-08T10:10:00Z'
+                    path: /api/v1/rooms/199
+          headers: {}
+      security:
+        - bearerAuth: []
+  /rooms/{roomId}/status:
+    patch:
+      summary: 空间停用、恢复或注销 (D-S-007/008)
+      deprecated: false
+      description: >
+        D-S-007/008/010 变更空间基础状态：
+
+        - `NORMAL -> DISABLED`（停用）：必填 `reason`；不改写下属座位状态。
+
+        - `DISABLED -> NORMAL`（恢复）：库表清空 `status_reason` 为 `NULL`，且不清除 M2 整教室占用或
+        M3 维修限制。
+
+        - `NORMAL / DISABLED -> RETIRED`（注销）：必填 `reason`；存在未结束预约返回 `409
+        ROOM_HAS_ACTIVE_RESERVATIONS`；注销后不可恢复。
+
+        - 所有状态变更写入公共操作审计 `d_audit_log`。
+
+        用例：`TC-DS-ROOMSTATUS-001~005`。
+      operationId: updateRoomStatus
+      tags:
+        - 01 空间与自习室管理
+      parameters:
+        - name: roomId
+          in: path
+          description: 空间主键 ID（对应 d_room.id）
+          required: true
+          example: ''
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            example: 101
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateResourceStatusRequest'
+            examples:
+              disableRoom:
+                value:
+                  status: DISABLED
+                  reason: 照明线路检修，临时停用
+                summary: 停用空间
+              restoreRoom:
+                value:
+                  status: NORMAL
+                  reason: 检修完成恢复开放
+                summary: 恢复空间为正常
+              retireRoom:
+                value:
+                  status: RETIRED
+                  reason: 楼宇翻新拆除，该自习室永久撤销
+                summary: 逻辑注销空间
+        required: true
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomDTO'
+          headers: {}
+        '400':
+          $ref: '#/components/responses/ValidationError'
+          description: 请求有误（参数校验失败）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: 未登录或登录凭证已失效（过期/已退出）
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: 权限不足或超出角色授权范围（院系/教室范围不符）
+        '404':
+          $ref: '#/components/responses/RoomNotFound'
+          description: 空间不存在
+        '409':
+          description: 业务冲突（已注销不可恢复 / 存在未结束预约阻止注销）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                hasActiveReservations:
+                  summary: 存在未结束预约阻止注销
+                  value:
+                    code: ROOM_HAS_ACTIVE_RESERVATIONS
+                    message: 该空间仍存在 3 条未结束预约，请先完成处理后再注销
+                    timestamp: '2026-12-08T10:20:00Z'
+                    path: /api/v1/rooms/103/status
+                alreadyRetired:
+                  summary: 已注销空间不可恢复
+                  value:
+                    code: ROOM_RETIRED
+                    message: 空间已注销，不允许恢复为正常或停用状态
+                    timestamp: '2026-12-08T10:20:00Z'
+                    path: /api/v1/rooms/199/status
+          headers: {}
+      security:
+        - bearerAuth: []
+  /rooms/{roomId}/seats:
+    get:
+      summary: 查询空间下座位列表 (D-S-003/006/009)
+      deprecated: false
+      description: |
+        D-S-003/006/009 按教室查询座位分页列表，支持按固定插座、移动导轨插座、基础状态及座位编号筛选。
+        同时返回 `roomStatus`，供调用方同时检查教室和座位状态。
+        用例：`TC-DS-SEATLIST-001`。
+      operationId: listRoomSeats
+      tags:
+        - 02 座位管理
+      parameters:
+        - name: roomId
+          in: path
+          description: 空间主键 ID（对应 d_room.id）
+          required: true
+          example: ''
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            example: 101
+        - name: hasFixedSocket
+          in: query
+          description: 是否靠近固定插座
+          required: false
+          example: ''
+          schema:
+            type: boolean
+            example: true
+        - name: hasTrackSocket
+          in: query
+          description: 是否靠近移动导轨插座
+          required: false
+          example: ''
+          schema:
+            type: boolean
+            example: false
+        - name: status
+          in: query
+          description: 座位基础状态筛选
+          required: false
+          example: {}
+          schema:
+            $ref: '#/components/schemas/ResourceStatus'
+        - name: seatNo
+          in: query
+          description: 按座位编号筛选
+          required: false
+          example: ''
+          schema:
+            type: string
+            maxLength: 32
+            example: '001'
+        - name: page
+          in: query
+          description: 页码（从 1 开始）
+          required: false
+          example: ''
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+            example: 1
+        - name: size
+          in: query
+          description: 每页数量（1~100，与 D-RBAC 统一）
+          required: false
+          example: ''
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+            example: 20
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatPageResponse'
+              examples:
+                success:
+                  summary: 返回教室座位分页列表
+                  value:
+                    roomId: 101
+                    roomStatus: NORMAL
+                    items:
+                      - id: 1001
+                        roomId: 101
+                        seatNo: '001'
+                        hasFixedSocket: true
+                        hasTrackSocket: false
+                        status: NORMAL
+                        statusReason: null
+                        createdAt: '2026-12-08T09:15:00Z'
+                        updatedAt: '2026-12-08T09:15:00Z'
+                      - id: 1002
+                        roomId: 101
+                        seatNo: '002'
+                        hasFixedSocket: true
+                        hasTrackSocket: true
+                        status: NORMAL
+                        statusReason: null
+                        createdAt: '2026-12-08T09:15:00Z'
+                        updatedAt: '2026-12-08T09:15:00Z'
+                    page: 1
+                    size: 20
+                    total: 2
+          headers: {}
+        '400':
+          $ref: '#/components/responses/ValidationError'
+          description: 请求有误（参数校验失败）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: 未登录或登录凭证已失效（过期/已退出）
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: 权限不足或超出角色授权范围（院系/教室范围不符）
+        '404':
+          $ref: '#/components/responses/RoomNotFound'
+          description: 空间不存在
+      security:
+        - bearerAuth: []
+    post:
+      summary: 登记单个座位 (D-S-003/006)
+      deprecated: false
+      description: |
+        D-S-003/006/010 在指定空间下登记单个座位。
+        - 禁止向已注销空间新增座位（`409 ROOM_RETIRED`）；
+        - 同一空间内 `(roomId, seatNo)` 唯一（`409 SEAT_NO_DUPLICATE`）；
+        - 支持同时开启固定插座和移动导轨插座标记；写入公共操作审计。
+        用例：`TC-DS-SEATCREATE-001~004`。
+      operationId: createSeat
+      tags:
+        - 02 座位管理
+      parameters:
+        - name: roomId
+          in: path
+          description: 空间主键 ID（对应 d_room.id）
+          required: true
+          example: ''
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            example: 101
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSeatRequest'
+            examples:
+              dualSocketSeat:
+                value:
+                  seatNo: '001'
+                  hasFixedSocket: true
+                  hasTrackSocket: true
+                summary: 登记带双插座的座位 001
+        required: true
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatDTO'
+          headers: {}
+        '400':
+          $ref: '#/components/responses/ValidationError'
+          description: 请求有误（参数校验失败）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: 未登录或登录凭证已失效（过期/已退出）
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: 权限不足或超出角色授权范围（院系/教室范围不符）
+        '404':
+          $ref: '#/components/responses/RoomNotFound'
+          description: 空间不存在
+        '409':
+          description: 业务冲突（座位号重复或空间已注销）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                duplicateSeatNo:
+                  summary: 空间内座位编号重复
+                  value:
+                    code: SEAT_NO_DUPLICATE
+                    message: 空间 101 内座位编号 001 已存在
+                    timestamp: '2026-12-08T10:30:00Z'
+                    path: /api/v1/rooms/101/seats
+                retiredRoom:
+                  summary: 禁止向已注销空间新增座位
+                  value:
+                    code: ROOM_RETIRED
+                    message: 所属空间已注销，不允许新增座位
+                    timestamp: '2026-12-08T10:30:00Z'
+                    path: /api/v1/rooms/199/seats
+          headers: {}
+      security:
+        - bearerAuth: []
+  /rooms/{roomId}/seats/batch:
+    post:
+      summary: 批量登记座位 (D-S-003/006)
+      deprecated: false
+      description: |
+        D-S-003/006/010 单次最多批量登记 200 个座位，采用整批事务原子提交；
+        任意一条座位号与请求内或库中重复均整体回滚并返回 `409 SEAT_NO_DUPLICATE`。
+        用例：`TC-DS-SEATBATCH-001~002`。
+      operationId: batchCreateSeats
+      tags:
+        - 02 座位管理
+      parameters:
+        - name: roomId
+          in: path
+          description: 空间主键 ID（对应 d_room.id）
+          required: true
+          example: ''
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            example: 101
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchCreateSeatsRequest'
+            examples:
+              batchThreeSeats:
+                value:
+                  seats:
+                    - seatNo: '001'
+                      hasFixedSocket: true
+                      hasTrackSocket: false
+                    - seatNo: '002'
+                      hasFixedSocket: true
+                      hasTrackSocket: true
+                    - seatNo: '003'
+                      hasFixedSocket: false
+                      hasTrackSocket: false
+                summary: 批量登记 3 个座位
+        required: true
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatListResponse'
+          headers: {}
+        '400':
+          $ref: '#/components/responses/ValidationError'
+          description: 请求有误（参数校验失败）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: 未登录或登录凭证已失效（过期/已退出）
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: 权限不足或超出角色授权范围（院系/教室范围不符）
+        '404':
+          $ref: '#/components/responses/RoomNotFound'
+          description: 空间不存在
+        '409':
+          description: 批量提交中存在座位号冲突或空间已注销
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          headers: {}
+      security:
+        - bearerAuth: []
+  /seats/{seatId}:
+    get:
+      summary: 查询单个座位详情 (D-S-003/006/009)
+      deprecated: false
+      description: |
+        D-S-003/006/009 返回单个座位的基础属性、双插座标记及其所属空间的基础状态摘要。
+        用例：`TC-DS-SEATDETAIL-001`。
+      operationId: getSeatDetail
+      tags:
+        - 02 座位管理
+      parameters:
+        - name: seatId
+          in: path
+          description: 座位主键 ID（对应 d_seat.id）
+          required: true
+          example: ''
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            example: 1001
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatDetailDTO'
+          headers: {}
+        '400':
+          $ref: '#/components/responses/ValidationError'
+          description: 请求有误（参数校验失败）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: 未登录或登录凭证已失效（过期/已退出）
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: 权限不足或超出角色授权范围（院系/教室范围不符）
+        '404':
+          $ref: '#/components/responses/SeatNotFound'
+          description: 座位不存在
+      security:
+        - bearerAuth: []
+    put:
+      summary: 修改座位编号与插座标记 (D-S-003/006)
+      deprecated: false
+      description: |
+        D-S-003/006/010 修改座位展示编号和固定/导轨插座标记。
+        - 不改变主键 `id`，不允许改挂到其他空间（请求体不含 `roomId`）；
+        - 已注销座位禁止修改（`409 SEAT_RETIRED`）；写入公共操作审计。
+        用例：`TC-DS-SEATUPD-001~003`。
+      operationId: updateSeat
+      tags:
+        - 02 座位管理
+      parameters:
+        - name: seatId
+          in: path
+          description: 座位主键 ID（对应 d_seat.id）
+          required: true
+          example: ''
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            example: 1001
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSeatRequest'
+            examples:
+              enableTrackSocket:
+                value:
+                  seatNo: '001'
+                  hasFixedSocket: true
+                  hasTrackSocket: true
+                summary: 更新座位双插座标记
+        required: true
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatDTO'
+          headers: {}
+        '400':
+          $ref: '#/components/responses/ValidationError'
+          description: 请求有误（参数校验失败）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: 未登录或登录凭证已失效（过期/已退出）
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: 权限不足或超出角色授权范围（院系/教室范围不符）
+        '404':
+          $ref: '#/components/responses/SeatNotFound'
+          description: 座位不存在
+        '409':
+          description: 业务冲突（座位已注销或编号重复）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          headers: {}
+      security:
+        - bearerAuth: []
+  /seats/{seatId}/status:
+    patch:
+      summary: 座位停用、恢复或注销 (D-S-007/008)
+      deprecated: false
+      description: |
+        D-S-007/008/010 变更单个座位基础状态：
+        - 单独停用座位不影响同空间其他座位；
+        - 恢复 `NORMAL` 清空库表 `status_reason` 为 `NULL`，不清除整室停用/整室占用/维修限制；
+        - 注销（`RETIRED`）前校验无未结束预约（否则 `409 SEAT_HAS_ACTIVE_RESERVATIONS`）；写入公共审计。
+        用例：`TC-DS-SEATSTATUS-001~002`。
+      operationId: updateSeatStatus
+      tags:
+        - 02 座位管理
+      parameters:
+        - name: seatId
+          in: path
+          description: 座位主键 ID（对应 d_seat.id）
+          required: true
+          example: ''
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            example: 1001
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateResourceStatusRequest'
+            examples:
+              disableSeat:
+                value:
+                  status: DISABLED
+                  reason: 椅背损坏待修
+                summary: 停用损坏座位
+              restoreSeat:
+                value:
+                  status: NORMAL
+                  reason: 维修完毕恢复正常
+                summary: 恢复座位
+        required: true
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatDTO'
+          headers: {}
+        '400':
+          $ref: '#/components/responses/ValidationError'
+          description: 请求有误（参数校验失败）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: 未登录或登录凭证已失效（过期/已退出）
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: 权限不足或超出角色授权范围（院系/教室范围不符）
+        '404':
+          $ref: '#/components/responses/SeatNotFound'
+          description: 座位不存在
+        '409':
+          description: 业务冲突（座位已注销或存在未结束预约）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          headers: {}
+      security:
+        - bearerAuth: []
+  /rooms/{roomId}/opening-times:
+    get:
+      summary: 查询空间每周开放时间 (D-S-004/009)
+      deprecated: false
+      description: |
+        D-S-004/009 按星期（`1=周一` … `7=周日`）与开始时间升序返回开放时段列表。
+        某天无启用时段时，该天不接受新预约。
+        用例：`TC-DS-OPENING-002`。
+      operationId: listRoomOpeningTimes
+      tags:
+        - 03 开放时间配置
+      parameters:
+        - name: roomId
+          in: path
+          description: 空间主键 ID（对应 d_room.id）
+          required: true
+          example: ''
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            example: 101
+        - name: weekday
+          in: query
+          description: 按星期筛选（1=周一 … 7=周日）
+          required: false
+          example: ''
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 7
+            example: 1
+        - name: isEnabled
+          in: query
+          description: 是否仅查已启用时段
+          required: false
+          example: ''
+          schema:
+            type: boolean
+            example: true
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpeningTimeListResponse'
+          headers: {}
+        '400':
+          $ref: '#/components/responses/ValidationError'
+          description: 请求有误（参数校验失败）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: 未登录或登录凭证已失效（过期/已退出）
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: 权限不足或超出角色授权范围（院系/教室范围不符）
+        '404':
+          $ref: '#/components/responses/RoomNotFound'
+          description: 空间不存在
+      security:
+        - bearerAuth: []
+    put:
+      summary: 配置空间每周开放时间 (D-S-004)
+      deprecated: false
+      description: |
+        D-S-004/010 全量配置/更新空间每周开放时段（整空间事务替换）：
+        1. `weekday` 取值 `1~7`；
+        2. `closeTime` 严格晚于 `openTime`（单条不跨日）；
+        3. 同空间同星期不得存在重复的 `(openTime, closeTime)`；
+        4. 同空间同星期所有 `isEnabled=true` 的时段互不重叠；
+        5. 已注销空间禁止配置开放时间；写入公共审计。
+        用例：`TC-DS-OPENING-001`、`TC-DS-OPENING-003~006`。
+      operationId: replaceRoomOpeningTimes
+      tags:
+        - 03 开放时间配置
+      parameters:
+        - name: roomId
+          in: path
+          description: 空间主键 ID（对应 d_room.id）
+          required: true
+          example: ''
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            example: 101
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceOpeningTimesRequest'
+            examples:
+              splitDaySchedule:
+                value:
+                  slots:
+                    - weekday: 1
+                      openTime: '08:00:00'
+                      closeTime: '12:00:00'
+                      isEnabled: true
+                    - weekday: 1
+                      openTime: '14:00:00'
+                      closeTime: '22:00:00'
+                      isEnabled: true
+                    - weekday: 2
+                      openTime: '08:00:00'
+                      closeTime: '22:00:00'
+                      isEnabled: true
+                summary: 周一单日两段开放（上午+下午晚间）
+        required: true
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpeningTimeListResponse'
+          headers: {}
+        '400':
+          description: 请求有误（星期越界、时间格式非法或 closeTime <= openTime）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+              examples:
+                invalidRange:
+                  summary: 结束时间未晚于开始时间
+                  value:
+                    code: OPENING_TIME_INVALID_RANGE
+                    message: 开放结束时间必须晚于开始时间且不可跨日
+                    timestamp: '2026-12-08T10:40:00Z'
+                    path: /api/v1/rooms/101/opening-times
+                    fieldErrors:
+                      - field: slots[0].closeTime
+                        message: 12:00:00 必须晚于 14:00:00
+          headers: {}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: 未登录或登录凭证已失效（过期/已退出）
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: 权限不足或超出角色授权范围（院系/教室范围不符）
+        '404':
+          $ref: '#/components/responses/RoomNotFound'
+          description: 空间不存在
+        '409':
+          description: 业务冲突（同星期有效时段重叠 / 重复时段 / 空间已注销）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                overlap:
+                  summary: 同星期有效开放时段重叠
+                  value:
+                    code: OPENING_TIME_OVERLAP
+                    message: 星期 1 的启用开放时段 08:00:00-12:00:00 与 11:00:00-15:00:00 发生重叠
+                    timestamp: '2026-12-08T10:40:00Z'
+                    path: /api/v1/rooms/101/opening-times
+          headers: {}
+      security:
+        - bearerAuth: []
+  /internal/v1/rooms/{roomId}/snapshot:
+    get:
+      summary: '[内部] 获取空间主数据快照 (D-S-009)'
+      deprecated: false
+      description: |
+        D-S-009 & 集成设计 6.2.1（M1）/ 6.3.2（M2）/ 6.4.2（M3）。
+        完整路径 `/internal/v1/rooms/{roomId}/snapshot`（仅内网/同进程调用）。
+        返回空间基础信息、核定容量 `capacity`、院系归属、状态与每周开放时间。
+        用例：`TC-DS-INTERNAL-001`、`TC-DS-INTERNAL-003`。
+      operationId: getInternalRoomSnapshot
+      tags:
+        - 04 跨模块内部查询
+      parameters:
+        - name: roomId
+          in: path
+          description: 空间主键 ID（对应 d_room.id）
+          required: true
+          example: ''
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            example: 101
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomDetailDTO'
+          headers: {}
+        '401':
+          $ref: '#/components/responses/InternalAuthFailed'
+          description: 内部服务鉴权失败
+        '404':
+          $ref: '#/components/responses/RoomNotFound'
+          description: 空间不存在
+      security:
+        - internalServiceAuth: []
+  /internal/v1/seats/{seatId}/snapshot:
+    get:
+      summary: '[内部] 获取座位主数据快照 (D-S-009)'
+      deprecated: false
+      description: |
+        D-S-009 & 集成设计 6.2.1（M1）/ 6.4.2（M3）。
+        完整路径 `/internal/v1/seats/{seatId}/snapshot`（仅内网/同进程调用）。
+        供 M1 预约校验及 M3 报修校验座位归属所属 `roomId`。
+        用例：`TC-DS-INTERNAL-002`、`TC-DS-INTERNAL-004`。
+      operationId: getInternalSeatSnapshot
+      tags:
+        - 04 跨模块内部查询
+      parameters:
+        - name: seatId
+          in: path
+          description: 座位主键 ID（对应 d_seat.id）
+          required: true
+          example: ''
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            example: 1001
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatDetailDTO'
+          headers: {}
+        '401':
+          $ref: '#/components/responses/InternalAuthFailed'
+          description: 内部服务鉴权失败
+        '404':
+          $ref: '#/components/responses/SeatNotFound'
+          description: 座位不存在
+      security:
+        - internalServiceAuth: []
+components:
+  schemas:
+    RoomType:
+      type: string
+      enum:
+        - CLASSROOM
+        - LIBRARY_STUDY
+        - OTHER_STUDY
+      description: 空间类型：CLASSROOM 普通教室、LIBRARY_STUDY 图书馆自习室、OTHER_STUDY 其他自习空间
+    ResourceStatus:
+      type: string
+      enum:
+        - NORMAL
+        - DISABLED
+        - RETIRED
+      description: 基础状态：NORMAL 正常、DISABLED 管理员停用、RETIRED 已注销
+    ErrorFieldDetail:
+      type: object
+      required:
+        - field
+        - reason
+      properties:
+        field:
+          type: string
+          description: 出错的字段名
+          example: roomCode
+        reason:
+          type: string
+          description: 可理解的错误原因
+          example: 不能为空白字符
+    FieldError:
+      type: object
+      required:
+        - field
+        - message
+      properties:
+        field:
+          type: string
+          description: 校验失败字段名
+          example: capacity
+        message:
+          type: string
+          description: 校验失败说明
+          example: 空间核定可容纳人数必须大于 0
+    ErrorResponse:
+      type: object
+      required:
+        - code
+        - message
+        - timestamp
+        - path
+      properties:
+        code:
+          type: string
+          description: 稳定业务错误码
+          example: AUTH_FORBIDDEN
+        message:
+          type: string
+          description: 清晰可读的错误提示（不暴露堆栈或 SQL）
+          example: 没有访问该资源的权限
+        timestamp:
+          type: string
+          format: date-time
+          description: 错误发生时间（ISO-8601）
+          example: '2026-12-08T10:00:00Z'
+        path:
+          type: string
+          description: 请求路径
+          example: /api/v1/rooms
+    ValidationErrorResponse:
+      allOf:
+        - $ref: '#/components/schemas/ErrorResponse'
+        - type: object
+          required:
+            - fieldErrors
+          properties:
+            fieldErrors:
+              type: array
+              items:
+                $ref: '#/components/schemas/FieldError'
+    RoomDTO:
+      type: object
+      required:
+        - id
+        - roomCode
+        - roomName
+        - campus
+        - roomType
+        - capacity
+        - status
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 101
+        roomCode:
+          type: string
+          maxLength: 32
+          example: HD-J1-A101
+        roomName:
+          type: string
+          maxLength: 100
+          example: 第一教学楼 A101
+        campus:
+          type: string
+          maxLength: 50
+          example: 邯郸校区
+        building:
+          type: string
+          maxLength: 50
+          nullable: true
+          example: 第一教学楼
+        floor:
+          type: integer
+          format: int32
+          nullable: true
+          example: 1
+        roomType:
+          $ref: '#/components/schemas/RoomType'
+        departmentId:
+          type: integer
+          format: int64
+          description: 所属院系 ID；为 null 表示全校统一开放
+          nullable: true
+          example: null
+        departmentName:
+          type: string
+          maxLength: 100
+          description: 所属院系名称（展示用，由 sys_department 关联补充）
+          nullable: true
+          example: null
+        capacity:
+          type: integer
+          format: int32
+          minimum: 1
+          description: 空间核定可容纳人数（> 0）
+          example: 60
+        status:
+          $ref: '#/components/schemas/ResourceStatus'
+        statusReason:
+          type: string
+          maxLength: 255
+          description: 停用或注销原因；NORMAL 状态为 null
+          nullable: true
+          example: null
+        createdAt:
+          type: string
+          format: date-time
+          example: '2026-12-08T09:00:00Z'
+        updatedAt:
+          type: string
+          format: date-time
+          example: '2026-12-08T09:00:00Z'
+    SeatSummaryDTO:
+      type: object
+      required:
+        - totalSeats
+        - normalSeats
+        - disabledSeats
+        - retiredSeats
+      properties:
+        totalSeats:
+          type: integer
+          minimum: 0
+          example: 60
+        normalSeats:
+          type: integer
+          minimum: 0
+          example: 58
+        disabledSeats:
+          type: integer
+          minimum: 0
+          example: 2
+        retiredSeats:
+          type: integer
+          minimum: 0
+          example: 0
+    RoomDetailDTO:
+      allOf:
+        - $ref: '#/components/schemas/RoomDTO'
+        - type: object
+          required:
+            - seatSummary
+            - openingTimes
+          properties:
+            seatSummary:
+              $ref: '#/components/schemas/SeatSummaryDTO'
+            openingTimes:
+              type: array
+              items:
+                $ref: '#/components/schemas/OpeningTimeDTO'
+    UpdateRoomRequest:
+      $ref: '#/components/schemas/CreateRoomRequest'
+    RoomPageResponse:
+      type: object
+      required:
+        - items
+        - page
+        - size
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoomDTO'
+        page:
+          type: integer
+          example: 1
+        size:
+          type: integer
+          example: 20
+        total:
+          type: integer
+          format: int64
+          example: 2
+    CreateRoomRequest:
+      type: object
+      required:
+        - roomCode
+        - roomName
+        - campus
+        - roomType
+        - capacity
+      properties:
+        roomCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+          example: HD-J1-A101
+        roomName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: 第一教学楼 A101
+        campus:
+          type: string
+          minLength: 1
+          maxLength: 50
+          example: 邯郸校区
+        building:
+          type: string
+          maxLength: 50
+          nullable: true
+          example: 第一教学楼
+        floor:
+          type: integer
+          format: int32
+          minimum: -10
+          maximum: 200
+          nullable: true
+          example: 1
+        roomType:
+          $ref: '#/components/schemas/RoomType'
+        departmentId:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+          example: null
+        capacity:
+          type: integer
+          format: int32
+          minimum: 1
+          example: 60
+    SeatDTO:
+      type: object
+      required:
+        - id
+        - roomId
+        - seatNo
+        - hasFixedSocket
+        - hasTrackSocket
+        - status
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1001
+        roomId:
+          type: integer
+          format: int64
+          example: 101
+        seatNo:
+          type: string
+          maxLength: 32
+          example: '001'
+        hasFixedSocket:
+          type: boolean
+          default: false
+          example: true
+        hasTrackSocket:
+          type: boolean
+          default: false
+          example: false
+        status:
+          $ref: '#/components/schemas/ResourceStatus'
+        statusReason:
+          type: string
+          maxLength: 255
+          nullable: true
+          example: null
+        createdAt:
+          type: string
+          format: date-time
+          example: '2026-12-08T09:15:00+08:00'
+        updatedAt:
+          type: string
+          format: date-time
+          example: '2026-12-08T09:15:00+08:00'
+    UpdateResourceStatusRequest:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          $ref: '#/components/schemas/ResourceStatus'
+        reason:
+          type: string
+          maxLength: 255
+          description: >-
+            目标为 DISABLED 或 RETIRED 时必填且不可为空白；恢复 NORMAL 时可选（记入审计，库表 status_reason
+            置空）
+          nullable: true
+          example: 照明线路检修，临时停用
+    SeatDetailDTO:
+      allOf:
+        - $ref: '#/components/schemas/SeatDTO'
+        - type: object
+          required:
+            - roomCode
+            - roomName
+            - roomStatus
+            - departmentId
+          properties:
+            roomCode:
+              type: string
+              example: HD-J1-A101
+            roomName:
+              type: string
+              example: 第一教学楼 A101
+            roomStatus:
+              $ref: '#/components/schemas/ResourceStatus'
+            departmentId:
+              type: integer
+              format: int64
+              nullable: true
+              example: null
+    UpdateSeatRequest:
+      $ref: '#/components/schemas/CreateSeatRequest'
+    BatchCreateSeatsRequest:
+      type: object
+      required:
+        - seats
+      properties:
+        seats:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/CreateSeatRequest'
+    SeatListResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SeatDTO'
+    SeatPageResponse:
+      type: object
+      required:
+        - roomId
+        - roomStatus
+        - items
+        - page
+        - size
+        - total
+      properties:
+        roomId:
+          type: integer
+          format: int64
+          example: 101
+        roomStatus:
+          $ref: '#/components/schemas/ResourceStatus'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SeatDTO'
+        page:
+          type: integer
+          example: 1
+        size:
+          type: integer
+          example: 20
+        total:
+          type: integer
+          format: int64
+          example: 2
+    CreateSeatRequest:
+      type: object
+      required:
+        - seatNo
+      properties:
+        seatNo:
+          type: string
+          minLength: 1
+          maxLength: 32
+          example: '001'
+        hasFixedSocket:
+          type: boolean
+          default: false
+          example: true
+        hasTrackSocket:
+          type: boolean
+          default: false
+          example: false
+    OpeningTimeSlotInput:
+      type: object
+      required:
+        - weekday
+        - openTime
+        - closeTime
+      properties:
+        weekday:
+          type: integer
+          minimum: 1
+          maximum: 7
+          example: 1
+        openTime:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$
+          example: '08:00:00'
+        closeTime:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$
+          example: '12:00:00'
+        isEnabled:
+          type: boolean
+          default: true
+          example: true
+    RoomResponse:
+      type: object
+      required:
+        - code
+        - message
+        - data
+        - traceId
+      properties:
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/RoomDTO'
+        traceId:
+          type: string
+          example: trace-20261208-0001
+    OpeningTimeDTO:
+      type: object
+      required:
+        - id
+        - roomId
+        - weekday
+        - openTime
+        - closeTime
+        - isEnabled
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 501
+        roomId:
+          type: integer
+          format: int64
+          example: 101
+        weekday:
+          type: integer
+          minimum: 1
+          maximum: 7
+          example: 1
+        openTime:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$
+          example: '08:00:00'
+        closeTime:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$
+          example: '12:00:00'
+        isEnabled:
+          type: boolean
+          default: true
+          example: true
+        createdAt:
+          type: string
+          format: date-time
+          example: '2026-12-08T09:10:00Z'
+        updatedAt:
+          type: string
+          format: date-time
+          example: '2026-12-08T09:10:00Z'
+    RoomDetailResponse:
+      type: object
+      required:
+        - code
+        - message
+        - data
+        - traceId
+      properties:
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/RoomDetailDTO'
+        traceId:
+          type: string
+          example: trace-20261208-0002
+    ReplaceOpeningTimesRequest:
+      type: object
+      required:
+        - slots
+      properties:
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpeningTimeSlotInput'
+    SeatResponse:
+      type: object
+      required:
+        - code
+        - message
+        - data
+        - traceId
+      properties:
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/SeatDTO'
+        traceId:
+          type: string
+          example: trace-20261208-0004
+    SeatDetailResponse:
+      type: object
+      required:
+        - code
+        - message
+        - data
+        - traceId
+      properties:
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/SeatDetailDTO'
+        traceId:
+          type: string
+          example: trace-20261208-0005
+    OpeningTimeListResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpeningTimeDTO'
+    InternalRoomSnapshotResponse:
+      type: object
+      required:
+        - code
+        - message
+        - data
+        - traceId
+      properties:
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/RoomDetailDTO'
+        traceId:
+          type: string
+          example: trace-internal-room-001
+    InternalSeatSnapshotResponse:
+      type: object
+      required:
+        - code
+        - message
+        - data
+        - traceId
+      properties:
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/SeatDetailDTO'
+        traceId:
+          type: string
+          example: trace-internal-seat-001
+  responses:
+    BadRequest:
+      description: 请求参数校验失败
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            validationError:
+              summary: validationError
+              value:
+                code: VALIDATION_ERROR
+                message: 请求参数不合法
+                details:
+                  - field: capacity
+                    reason: 空间核定可容纳人数必须大于 0
+                traceId: trace-err-400
+    Unauthorized:
+      description: 未登录或登录凭证已失效（过期/已退出）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            unauthorized:
+              summary: unauthorized
+              value:
+                code: AUTH_UNAUTHORIZED
+                message: 未登录或登录凭证已失效，请重新登录
+                timestamp: '2026-12-08T10:00:00Z'
+                path: /api/v1/rooms
+    InternalAuthFailed:
+      description: 内部服务鉴权失败
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            internalDenied:
+              summary: internalDenied
+              value:
+                code: INTERNAL_AUTH_FAILED
+                message: 内部接口鉴权失败
+                timestamp: '2026-12-08T10:00:00Z'
+                path: /internal/v1/rooms/101/snapshot
+    Forbidden:
+      description: 权限不足或超出角色授权范围（院系/教室范围不符）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            forbidden:
+              summary: forbidden
+              value:
+                code: AUTH_FORBIDDEN
+                message: 没有访问该资源的权限
+                timestamp: '2026-12-08T10:00:00Z'
+                path: /api/v1/rooms
+    RoomNotFound:
+      description: 空间不存在
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            notFound:
+              summary: notFound
+              value:
+                code: ROOM_NOT_FOUND
+                message: 未找到指定的空间记录
+                details: []
+                traceId: trace-room-404
+    SeatNotFound:
+      description: 座位不存在
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            notFound:
+              summary: notFound
+              value:
+                code: SEAT_NOT_FOUND
+                message: 未找到指定的座位记录
+                details: []
+                traceId: trace-seat-404
+    ValidationError:
+      description: 请求有误（参数校验失败）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationErrorResponse'
+          examples:
+            validationError:
+              summary: validationError
+              value:
+                code: VALIDATION_ERROR
+                message: 请求参数校验失败
+                timestamp: '2026-12-08T10:00:00Z'
+                path: /api/v1/rooms
+                fieldErrors:
+                  - field: capacity
+                    message: 空间核定可容纳人数必须大于 0
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 由 D-RBAC 登录接口发放的 JWT 访问令牌（有效期 2 小时）
+    internalServiceAuth:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+      description: 服务间内部调用鉴权头（仅内网有效，Nginx 不转发 /internal/）
+  parameters:
+    RoomIdParam:
+      name: roomId
+      in: path
+      required: true
+      description: 空间主键 ID（对应 d_room.id）
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+        example: 101
+    SeatIdParam:
+      name: seatId
+      in: path
+      required: true
+      description: 座位主键 ID（对应 d_seat.id）
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+        example: 1001
+    PageParam:
+      name: page
+      in: query
+      description: 页码（从 1 开始）
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+        example: 1
+    PageSizeParam:
+      name: pageSize
+      in: query
+      description: 每页条数（1~200）
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 20
+        example: 20
+    SizeParam:
+      name: size
+      in: query
+      description: 每页数量（1~100，与 D-RBAC 统一）
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+        example: 20
+servers: []
+security: []
