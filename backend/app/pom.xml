@@ -23,6 +23,21 @@
         </dependency>
         <dependency>
             <groupId>com.campus</groupId>
+            <artifactId>d-rbac</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.campus</groupId>
+            <artifactId>d-space</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.campus</groupId>
+            <artifactId>d-notify-audit</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.campus</groupId>
             <artifactId>m1-seat</artifactId>
             <version>${project.version}</version>
         </dependency>

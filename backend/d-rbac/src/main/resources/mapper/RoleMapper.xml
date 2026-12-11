@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.d.rbac.mapper.RoleMapper">
+
+    <select id="findByCode" resultType="com.campus.d.rbac.domain.Role">
+        SELECT id, role_code, role_name
+        FROM sys_role
+        WHERE role_code = #{roleCode}
+    </select>
+
+    <select id="findAll" resultType="com.campus.d.rbac.domain.Role">
+        SELECT id, role_code, role_name
+        FROM sys_role
+        ORDER BY id
+    </select>
+
+    <select id="findAssignmentsByUserId" resultType="com.campus.d.rbac.domain.RoleAssignment">
+        SELECT ur.user_id, r.role_code, r.role_name, ur.scope_type, ur.scope_ref_id
+        FROM sys_user_role ur
+        JOIN sys_role r ON r.id = ur.role_id
+        WHERE ur.user_id = #{userId}
+        ORDER BY r.id
+    </select>
+
+    <select id="findAssignmentsByUserIds" resultType="com.campus.d.rbac.domain.RoleAssignment">
+        SELECT ur.user_id, r.role_code, r.role_name, ur.scope_type, ur.scope_ref_id
+        FROM sys_user_role ur
+        JOIN sys_role r ON r.id = ur.role_id
+        WHERE ur.user_id IN
+        <foreach collection="userIds" item="userId" open="(" separator="," close=")">
+            #{userId}
+        </foreach>
+        ORDER BY ur.user_id, r.id
+    </select>
+
+    <delete id="deleteAssignmentsByUserId">
+        DELETE FROM sys_user_role WHERE user_id = #{userId}
+    </delete>
+
+    <insert id="insertAssignment">
+        INSERT INTO sys_user_role (user_id, role_id, scope_type, scope_ref_id)
+        VALUES (#{userId}, #{roleId}, #{scopeType}, #{scopeRefId})
+    </insert>
+</mapper>

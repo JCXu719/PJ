@@ -1,0 +1,50 @@
+export default [
+  {
+    path: '/seats',
+    name: 'm1-seat-search',
+    component: () => import('./views/SeatSearchView.vue'),
+    meta: { title: '座位预约', module: 'M1', navGroup: '自习空间', navLabel: '座位预约', icon: 'search', navOrder: 10, groupOrder: 1, roles: ['STUDENT'] },
+  },
+  {
+    path: '/bookings',
+    name: 'm1-bookings',
+    component: () => import('./views/MyBookingsView.vue'),
+    meta: { title: '我的预约', module: 'M1', navGroup: '自习空间', navLabel: '我的预约', icon: 'calendar', navOrder: 20, groupOrder: 1, roles: ['STUDENT'] },
+  },
+  {
+    path: '/checkin-code',
+    name: 'm1-checkin-code',
+    component: () => import('./views/CheckinCodeView.vue'),
+    meta: { title: '签到码展示', module: 'M1', navGroup: '自习空间', navLabel: '签到码展示', icon: 'key', navOrder: 30, groupOrder: 1 },
+  },
+  {
+    path: '/seat-admin',
+    name: 'm1-seat-admin',
+    component: () => import('./views/SeatAdminView.vue'),
+    meta: {
+      title: '预约管理',
+      module: 'M1',
+      navGroup: '自习空间',
+      navLabel: '预约管理',
+      icon: 'clipboard',
+      navOrder: 40,
+      groupOrder: 1,
+      roles: ['CLASSROOM_ADMIN', 'OPERATION_ADMIN', 'SUPER_ADMIN'],
+    },
+  },
+  {
+    path: '/seat-stats',
+    name: 'm1-seat-stats',
+    component: () => import('./views/SeatStatsView.vue'),
+    meta: {
+      title: '座位运营统计',
+      module: 'M1',
+      navGroup: '自习空间',
+      navLabel: '运营统计',
+      icon: 'chart',
+      navOrder: 50,
+      groupOrder: 1,
+      roles: ['OPERATION_ADMIN', 'SUPER_ADMIN'],
+    },
+  },
+]
