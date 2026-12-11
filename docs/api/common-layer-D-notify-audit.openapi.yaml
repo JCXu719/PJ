@@ -1,0 +1,456 @@
+openapi: 3.0.1
+info:
+  title: common-layer-D-notify-audit
+  version: 1.0.0
+  description: |
+    M3 组维护公共层的通知服务和操作审计。对应 `docs/requirements/common-layer/notify-audit.md`
+    以及 `database/migration/V1__init_schema.sql` 中的 `d_notification` 和 `d_audit_log`。
+
+    `/api/v1` 接口使用 D-RBAC 的 JWT 和授权范围。`/internal/v1` 接口使用服务间鉴权，
+    只在内部网络开放。鉴权后还须校验调用方有权代表所声明的来源模块。
+    时间使用带时区的 ISO 8601，示例为北京时间。成功直接返回业务 JSON，列表统一使用
+    `{ items, page, size, total }`。查询范围由服务端确定，客户端筛选条件只能缩小范围。
+servers: []
+tags:
+  - name: 01 通知管理
+  - name: 02 操作审计
+  - name: 03 跨模块内部调用
+paths:
+  /internal/v1/notifications:
+    post:
+      operationId: submitNotification
+      summary: 接收邮件通知请求 (D-N-001)
+      tags: [03 跨模块内部调用]
+      description: |
+        调用方先确认业务仍需通知，再提交接收人及内容。D 按用户 ID 查找邮箱，按接收人
+        写入通知记录。所有接收人的待发送记录在同一事务保存，提交后返回 202。
+        异步发送失败记录为 FAILED，保留可查询的脱敏原因，不回滚原业务。
+
+        `sourceModule` 与 `requestKey` 共同标识一次通知事件，接收人顺序不参与内容比较。
+        同键并发提交按该标识串行判定。内容及接收人集合完全相同则返回原接收凭据，
+        内容或接收人不同则返回 409。M2、M3 发件箱可用 `event_id` 作为 `requestKey`。
+      security:
+        - internalToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationRequest'
+            example:
+              requestKey: m3-event-1021-notification
+              sourceModule: M3
+              businessType: REPAIR_ORDER
+              businessId: '1021'
+              roomId: 17
+              receiverIds: [42, 43]
+              notificationType: REPAIR_ASSIGNED
+              content: 工单 WO-1021 已派单，请在平台查看处理详情。
+      responses:
+        '202':
+          description: 全部通知记录已可靠保存，邮件发送结果可通过通知记录查询。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationReceipt'
+              example:
+                receiptId: 301
+                notificationIds: [301, 302]
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/RequestConflict' }
+  /api/v1/notifications:
+    get:
+      operationId: listNotifications
+      summary: 查询通知记录 (D-N-002)
+      tags: [01 通知管理]
+      description: |
+        仅授权管理员可查询。按创建时间及记录 ID 倒序，`total` 仅计入授权范围内且符合筛选条件的记录。
+        通知正文和失败原因仅保存业务所需信息及脱敏后的摘要。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SourceModule'
+        - $ref: '#/components/parameters/BusinessType'
+        - $ref: '#/components/parameters/BusinessId'
+        - $ref: '#/components/parameters/RoomId'
+        - $ref: '#/components/parameters/DepartmentId'
+        - name: receiverId
+          in: query
+          schema: { $ref: '#/components/schemas/Id' }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/NotificationStatus' }
+        - $ref: '#/components/parameters/CreatedFrom'
+        - $ref: '#/components/parameters/CreatedTo'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: 授权范围内的通知记录。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/notifications/{notificationId}/retry:
+    post:
+      operationId: retryFailedNotification
+      summary: 手动重发失败通知 (D-N-003)
+      tags: [01 通知管理]
+      description: |
+        仅允许有权限的管理员重发授权范围内处于 FAILED 状态的 M2、M3 通知。
+        服务端向来源模块复核发送必要性，并原子地更新原通知为 PENDING、增加手动重发次数、
+        记录重发人及时间、追加审计。重发人取自 JWT。并发领取只允许一个请求进入重发。
+        相同 `Idempotency-Key` 和相同操作者、目标重放时，返回原受理结果且不重复发送；
+        对同一操作者复用该键提交不同的目标返回 409。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: notificationId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: 每次手动重发的请求键，网络超时后用原键重试。
+          schema: { type: string, minLength: 1, maxLength: 64 }
+          example: admin-retry-301-1
+      responses:
+        '202':
+          description: 重发已受理，发送结果随后更新到原通知记录。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RetryReceipt' }
+              example: { notificationId: 301, retryCount: 1 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotificationNotFound' }
+        '409': { $ref: '#/components/responses/RetryConflict' }
+  /internal/v1/audit-logs:
+    post:
+      operationId: appendAuditLog
+      summary: 追加操作审计 (D-A-001)
+      tags: [03 跨模块内部调用]
+      description: |
+        保存操作实际发生时间、来源、人员、业务对象和处理结果。系统任务在 action 或 detail
+        注明任务名称；用户操作必须提供实际操作人。取消、驳回、改派、失败和拒绝必须填写说明。
+        失败或拒绝可保留实际状态，不得填写假设操作成功后的状态。日志只追加，历史更正写新记录。
+        使用 `sourceModule` 与 `requestKey` 幂等接收，首条返回 201，内容相同的重放返回 200。
+        同键不同内容返回 409。M2、M3 发件箱可用 `event_id` 作为 `requestKey`。
+      security:
+        - internalToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuditRequest' }
+            example:
+              requestKey: m3-event-1021-audit
+              sourceModule: M3
+              businessType: REPAIR_ORDER
+              businessId: '1021'
+              roomId: 17
+              operatorId: 12
+              action: ASSIGN
+              beforeStatus: PENDING_DISPATCH
+              afterStatus: ASSIGNED
+              result: SUCCESS
+              occurredAt: '2026-12-10T10:30:00+08:00'
+      responses:
+        '201': { $ref: '#/components/responses/AuditReceipt' }
+        '200': { $ref: '#/components/responses/AuditReceipt' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/RequestConflict' }
+  /api/v1/audit-logs:
+    get:
+      operationId: listAuditLogs
+      summary: 查询操作审计 (D-A-002)
+      tags: [02 操作审计]
+      description: |
+        仅授权管理员可查询。按操作发生时间及记录 ID 倒序，`total` 仅计入授权范围内且
+        符合筛选条件的记录。`createdFrom` 和 `createdTo` 筛选的是操作发生时间。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SourceModule'
+        - $ref: '#/components/parameters/BusinessType'
+        - $ref: '#/components/parameters/BusinessId'
+        - $ref: '#/components/parameters/RoomId'
+        - $ref: '#/components/parameters/DepartmentId'
+        - name: operatorId
+          in: query
+          schema: { $ref: '#/components/schemas/Id' }
+        - name: result
+          in: query
+          schema: { $ref: '#/components/schemas/AuditResult' }
+        - $ref: '#/components/parameters/CreatedFrom'
+        - $ref: '#/components/parameters/CreatedTo'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: 授权范围内的审计记录。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    internalToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+  parameters:
+    SourceModule:
+      name: sourceModule
+      in: query
+      schema: { $ref: '#/components/schemas/SourceModule' }
+    BusinessType:
+      name: businessType
+      in: query
+      schema: { $ref: '#/components/schemas/BusinessType' }
+    BusinessId:
+      name: businessId
+      in: query
+      description: 来源业务对象的主键 ID，按字符串精确匹配。
+      schema: { type: string, minLength: 1, maxLength: 64 }
+    RoomId:
+      name: roomId
+      in: query
+      schema: { $ref: '#/components/schemas/Id' }
+    DepartmentId:
+      name: departmentId
+      in: query
+      schema: { $ref: '#/components/schemas/Id' }
+    CreatedFrom:
+      name: createdFrom
+      in: query
+      description: 时间下界，包含该时刻。有上界时必须早于上界。
+      schema: { type: string, format: date-time }
+    CreatedTo:
+      name: createdTo
+      in: query
+      description: 时间上界，不包含该时刻。
+      schema: { type: string, format: date-time }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    Size:
+      name: size
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+  responses:
+    BadRequest:
+      description: 请求参数或业务字段不合法 (INVALID_ARGUMENT)。
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Unauthorized:
+      description: 鉴权信息缺失、无效或过期 (UNAUTHORIZED)。
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Forbidden:
+      description: 调用方缺少所需权限，或不能代表指定来源模块 (FORBIDDEN)。
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    NotificationNotFound:
+      description: 通知不存在或超出当前操作者的数据范围 (NOTIFICATION_NOT_FOUND)。
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    RequestConflict:
+      description: 该幂等键已用于内容不同的请求 (IDEMPOTENCY_CONFLICT)。
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    RetryConflict:
+      description: 通知当前不可重发 (NOTIFICATION_NOT_RETRYABLE)，或幂等键冲突 (IDEMPOTENCY_CONFLICT)。
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    AuditReceipt:
+      description: 审计记录已可靠保存，重放返回原记录 ID。
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/AuditReceipt' }
+          example: { receiptId: 208 }
+  schemas:
+    Id:
+      type: integer
+      format: int64
+      minimum: 1
+    SourceModule:
+      type: string
+      enum: [M1, M2, M3, D]
+    BusinessType:
+      type: string
+      enum: [RESERVATION, APPLICATION, REPAIR_ORDER, ROOM, SEAT, USER, NOTIFICATION]
+    NotificationStatus:
+      type: string
+      enum: [PENDING, SENT, FAILED]
+    AuditResult:
+      type: string
+      enum: [SUCCESS, FAILURE, DENIED]
+    BusinessEvent:
+      type: object
+      required: [requestKey, sourceModule, businessType]
+      properties:
+        requestKey: { type: string, minLength: 1, maxLength: 100 }
+        sourceModule: { $ref: '#/components/schemas/SourceModule' }
+        businessType: { $ref: '#/components/schemas/BusinessType' }
+        businessId:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: 来源对象主键 ID。仅审计创建失败且未生成对象时可省略。
+        roomId:
+          description: 空间相关的通知或审计必填。
+          allOf: [{ $ref: '#/components/schemas/Id' }]
+        departmentId:
+          description: 院系相关时填写可信业务数据；M2 填写申请提交时的院系。
+          allOf: [{ $ref: '#/components/schemas/Id' }]
+    NotificationRequest:
+      allOf:
+        - $ref: '#/components/schemas/BusinessEvent'
+        - type: object
+          required: [businessId, receiverIds, notificationType, content]
+          properties:
+            receiverIds:
+              type: array
+              minItems: 1
+              uniqueItems: true
+              items: { $ref: '#/components/schemas/Id' }
+            notificationType: { type: string, minLength: 1, maxLength: 64 }
+            content:
+              type: string
+              minLength: 1
+              maxLength: 1000
+              description: 仅填写必要的业务编号和处理信息，不包含凭证、完整联系方式或公开附件地址。
+    NotificationReceipt:
+      type: object
+      required: [receiptId, notificationIds]
+      properties:
+        receiptId:
+          description: 本次通知的稳定接收凭据，取该批通知记录最小 ID。
+          allOf: [{ $ref: '#/components/schemas/Id' }]
+        notificationIds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          description: 每名接收人对应一个记录 ID，按 ID 升序。
+          items: { $ref: '#/components/schemas/Id' }
+    RetryReceipt:
+      type: object
+      required: [notificationId, retryCount]
+      properties:
+        notificationId: { $ref: '#/components/schemas/Id' }
+        retryCount: { type: integer, minimum: 1 }
+    AuditRequest:
+      allOf:
+        - $ref: '#/components/schemas/BusinessEvent'
+        - type: object
+          required: [action, result, occurredAt]
+          properties:
+            operatorId:
+              description: 用户操作必填。自动任务省略，并在 action 或 detail 中注明任务名称。
+              allOf: [{ $ref: '#/components/schemas/Id' }]
+            action: { type: string, minLength: 1, maxLength: 50 }
+            beforeStatus: { type: string, maxLength: 32 }
+            afterStatus: { type: string, maxLength: 32 }
+            detail:
+              type: string
+              maxLength: 1000
+              description: 仅填写必要的脱敏处理说明，禁止保存密码、凭证、完整联系方式或公开附件地址。
+            result: { $ref: '#/components/schemas/AuditResult' }
+            occurredAt:
+              type: string
+              format: date-time
+              description: 业务操作实际发生时间，对应 d_audit_log.created_at。
+    AuditReceipt:
+      type: object
+      required: [receiptId]
+      properties:
+        receiptId: { $ref: '#/components/schemas/Id' }
+    NotificationRecord:
+      allOf:
+        - $ref: '#/components/schemas/BusinessEvent'
+        - type: object
+          required: [id, businessId, receiverId, notificationType, channel, content, status, retryCount, createdAt, updatedAt]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            receiverId: { $ref: '#/components/schemas/Id' }
+            notificationType: { type: string, maxLength: 64 }
+            channel: { type: string, enum: [EMAIL] }
+            content: { type: string, maxLength: 1000 }
+            status: { $ref: '#/components/schemas/NotificationStatus' }
+            errorMessage: { type: string, maxLength: 255, description: 发送失败时的脱敏原因。 }
+            sentAt: { type: string, format: date-time, description: 发送成功时间。 }
+            retryCount: { type: integer, minimum: 0 }
+            lastRetryAt: { type: string, format: date-time }
+            lastRetryBy: { $ref: '#/components/schemas/Id' }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+    AuditRecord:
+      allOf:
+        - $ref: '#/components/schemas/AuditRequest'
+        - type: object
+          required: [id]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+    PageInfo:
+      type: object
+      required: [page, size, total]
+      properties:
+        page: { type: integer, minimum: 1 }
+        size: { type: integer, minimum: 1, maximum: 100 }
+        total: { type: integer, format: int64, minimum: 0 }
+    NotificationPage:
+      allOf:
+        - $ref: '#/components/schemas/PageInfo'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/NotificationRecord' }
+    AuditPage:
+      allOf:
+        - $ref: '#/components/schemas/PageInfo'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/AuditRecord' }
+    ApiError:
+      type: object
+      required: [code, message, timestamp, path]
+      properties:
+        code: { type: string, example: INVALID_ARGUMENT }
+        message: { type: string, example: 请求参数不合法 }
+        timestamp: { type: string, format: date-time }
+        path: { type: string }
+        fieldErrors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }
