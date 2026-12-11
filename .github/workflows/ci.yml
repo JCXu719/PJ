@@ -43,6 +43,15 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+      - name: 校验生产构建已关闭 mock
+        working-directory: frontend
+        run: |
+          grep -Eq '^VITE_USE_MOCK=false[[:space:]]*$' .env.production
+          if grep -rq "WO-20261211-003" dist; then
+            echo "::error::构建产物仍包含 mock 演示数据，请确认 .env.production 已提交且 VITE_USE_MOCK=false"
+            exit 1
+          fi
+
   database:
     runs-on: ubuntu-latest
     services:

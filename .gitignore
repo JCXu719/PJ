@@ -39,6 +39,8 @@ yarn-error.log*
 .env
 .env.*
 !.env.example
+# 生产构建配置随仓库发布，确保 CI 与镜像构建关闭 mock
+!frontend/.env.production
 .idea/
 .vscode/
 *.iml

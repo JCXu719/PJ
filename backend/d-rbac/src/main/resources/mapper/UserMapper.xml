@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.d.rbac.mapper.UserMapper">
+
+    <sql id="userColumns">
+        id, username, password_hash, user_no, real_name, phone, email, department_id, created_at, updated_at
+    </sql>
+
+    <sql id="searchConditions">
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (
+                    u.username LIKE CONCAT('%', #{keyword}, '%')
+                    OR u.real_name LIKE CONCAT('%', #{keyword}, '%')
+                    OR u.user_no LIKE CONCAT('%', #{keyword}, '%')
+                )
+            </if>
+            <if test="roleCode != null and roleCode != ''">
+                AND EXISTS (
+                    SELECT 1
+                    FROM sys_user_role ur
+                    JOIN sys_role r ON r.id = ur.role_id
+                    WHERE ur.user_id = u.id AND r.role_code = #{roleCode}
+                )
+            </if>
+            <if test="departmentId != null">
+                AND u.department_id = #{departmentId}
+            </if>
+        </where>
+    </sql>
+
+    <select id="findById" resultType="com.campus.d.rbac.domain.UserAccount">
+        SELECT <include refid="userColumns"/>
+        FROM sys_user
+        WHERE id = #{id}
+    </select>
+
+    <select id="findByUsername" resultType="com.campus.d.rbac.domain.UserAccount">
+        SELECT <include refid="userColumns"/>
+        FROM sys_user
+        WHERE username = #{username}
+    </select>
+
+    <select id="countByUsername" resultType="long">
+        SELECT COUNT(1) FROM sys_user WHERE username = #{username}
+    </select>
+
+    <select id="countByUserNo" resultType="long">
+        SELECT COUNT(1) FROM sys_user WHERE user_no = #{userNo}
+    </select>
+
+    <select id="search" resultType="com.campus.d.rbac.domain.UserAccount">
+        SELECT u.id, u.username, u.password_hash, u.user_no, u.real_name, u.phone, u.email,
+               u.department_id, u.created_at, u.updated_at
+        FROM sys_user u
+        <include refid="searchConditions"/>
+        ORDER BY u.id
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(1)
+        FROM sys_user u
+        <include refid="searchConditions"/>
+    </select>
+
+    <insert id="insert" parameterType="com.campus.d.rbac.domain.UserAccount"
+            useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO sys_user (username, password_hash, user_no, real_name, phone, email, department_id)
+        VALUES (#{username}, #{passwordHash}, #{userNo}, #{realName}, #{phone}, #{email}, #{departmentId})
+    </insert>
+
+    <update id="updateProfile">
+        UPDATE sys_user
+        SET real_name = #{realName},
+            phone = #{phone},
+            email = #{email},
+            department_id = #{departmentId}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updatePassword">
+        UPDATE sys_user
+        SET password_hash = #{passwordHash}
+        WHERE id = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM sys_user WHERE id = #{id}
+    </delete>
+</mapper>

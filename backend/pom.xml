@@ -19,6 +19,9 @@
 
     <modules>
         <module>common</module>
+        <module>d-rbac</module>
+        <module>d-space</module>
+        <module>d-notify-audit</module>
         <module>m1-seat</module>
         <module>m2-classroom</module>
         <module>m3-repair</module>
@@ -28,6 +31,7 @@
     <properties>
         <java.version>17</java.version>
         <mybatis-spring-boot.version>3.0.3</mybatis-spring-boot.version>
+        <jjwt.version>0.12.6</jjwt.version>
     </properties>
 
     <dependencyManagement>

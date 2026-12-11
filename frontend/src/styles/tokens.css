@@ -1,0 +1,56 @@
+:root {
+  --canvas: #f3f5f1;
+  --surface: #ffffff;
+  --surface-soft: #edf2ed;
+  --surface-warm: #fbf7ec;
+  --ink: #16221d;
+  --ink-soft: #5c6963;
+  --ink-faint: #8b9690;
+  --line: #dce3dd;
+  --line-strong: #c8d2ca;
+  --brand: #155f4b;
+  --brand-strong: #0d4a3a;
+  --brand-soft: #dcece4;
+  --accent: #eaa72d;
+  --accent-soft: #fff0cf;
+  --danger: #ba4c45;
+  --danger-soft: #fae9e6;
+  --success: #247452;
+  --success-soft: #e1f1e7;
+  --info: #2c5f8a;
+  --info-soft: #e3eef7;
+  --shadow: 0 12px 30px rgba(20, 55, 42, 0.08);
+  --shadow-soft: 0 4px 14px rgba(20, 55, 42, 0.06);
+  --radius: 8px;
+  --radius-lg: 14px;
+  --sidebar-width: 256px;
+  --topbar-height: 72px;
+  font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--canvas);
+
+  /* Element Plus 主题映射 */
+  --el-color-primary: #155f4b;
+  --el-color-primary-light-3: #4d8677;
+  --el-color-primary-light-5: #7ba699;
+  --el-color-primary-light-7: #adc8bf;
+  --el-color-primary-light-8: #c6d9d2;
+  --el-color-primary-light-9: #e3ece8;
+  --el-color-primary-dark-2: #0d4a3a;
+  --el-color-success: #247452;
+  --el-color-success-light-9: #e1f1e7;
+  --el-color-danger: #ba4c45;
+  --el-color-danger-light-9: #fae9e6;
+  --el-color-warning: #c98a14;
+  --el-color-warning-light-9: #fff0cf;
+  --el-color-info: #5c6963;
+  --el-border-radius-base: 8px;
+  --el-border-color: #dce3dd;
+  --el-border-color-light: #e5eae4;
+  --el-border-color-lighter: #eef2ec;
+  --el-text-color-primary: #16221d;
+  --el-text-color-regular: #3d4a44;
+  --el-text-color-secondary: #5c6963;
+  --el-fill-color-blank: #ffffff;
+  --el-font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+}

@@ -30,7 +30,7 @@
 | 持久层 | MyBatis 3.0.3 | Spring Boot Starter |
 | 数据库 | MySQL 8.0 | 开发、测试和生产统一 |
 | 身份认证 | Spring Security + JWT（目标） | 登录认证和 RBAC 由 D 公共层统一提供；当前骨架仅放行健康检查 |
-| API 文档 | OpenAPI 3.0 | `docs/api/openapi.yaml` 为契约 |
+| API 文档 | OpenAPI 3.0 | 契约按模块/公共层拆分存放于 `docs/api/` |
 | 数据库迁移 | Flyway 10（容器） | 版本化迁移，独立于应用启动 |
 | 定时任务 | Spring Scheduling | 超时、提醒和自动撤销 |
 | 后端测试 | JUnit 5 + Mockito | 单元测试和必要的集成测试 |
@@ -44,7 +44,7 @@
 ### 3.1 架构约束
 
 - 前端和后端分离。
-- 后端采用模块化单体：`m1-seat`、`m2-classroom`、`m3-repair` 和 `common` 是 Maven 模块，`app` 是唯一启动模块。
+- 后端采用模块化单体：`d-rbac`、`d-space`、`d-notify-audit`、`m1-seat`、`m2-classroom`、`m3-repair` 和 `common` 是 Maven 模块，`app` 是唯一启动模块。
 - 不为每个模块单独启动后端进程；不引入网关、注册中心或消息队列等额外基础设施。
 - `common` 是共享代码库，不是独立业务服务，不承载某个模块的完整业务流程。
 - 模块之间不得直接访问对方的数据库表；跨模块操作通过公开接口或内部服务接口完成。
@@ -68,19 +68,28 @@ campus-resource-platform/
 │   ├── requirements/                      # 模块、公共层和跨模块集成需求
 │   ├── decisions/                         # 团队分工、公共层归属等 ADR
 │   ├── database-design/                   # 模块和公共层数据表设计
-│   └── api/                               # 对外 REST API 契约
+│   ├── api/                               # 模块和公共层 OpenAPI 契约
+│   ├── frontend/                          # 前端总体设计：运行模式、目录、路由、权限与数据接入
+│   └── backend/                           # 后端总体设计：模块边界、请求链路、认证授权与数据访问
 ├── frontend/                              # 单个 Vue 3 前端应用，承载学生端、教师端和管理员端
 │   ├── package.json                       # 前端依赖和构建脚本
 │   └── src/
-│       ├── api/                           # Axios 请求、错误和鉴权封装
+│       ├── api/                           # Axios 请求、错误、鉴权封装和开发用 mock 适配器
 │       ├── components/                    # 跨页面复用组件
+│       ├── constants/                     # 角色、演示账号等前端常量
 │       ├── layouts/                       # 三端共用布局
+│       ├── modules/                       # 按后端模块划分的路由、页面和演示服务
 │       ├── router/                        # 页面路由和角色访问控制
 │       ├── stores/                        # 登录状态和共享前端状态
-│       └── views/                         # 学生端、教师端和管理员端页面
+│       ├── styles/                        # 设计变量与基础样式
+│       ├── utils/                         # 日期等通用工具
+│       └── views/                         # 登录、注册、错误页和三端工作台
 ├── backend/
 │   ├── pom.xml                            # Maven 聚合和依赖版本管理
 │   ├── common/                            # 跨模块共享代码库，不是独立服务
+│   ├── d-rbac/                            # D 公共层 RBAC 身份与权限模块
+│   ├── d-space/                           # D 公共层空间与座位主数据模块
+│   ├── d-notify-audit/                    # D 公共层通知与操作审计模块
 │   ├── m1-seat/                           # M1 自习座位预约模块
 │   ├── m2-classroom/                      # M2 整教室预约与审批模块
 │   ├── m3-repair/                         # M3 物业报修模块
@@ -100,12 +109,15 @@ AI 不得自行新增顶层目录。确有必要时，先说明用途和影响�
 
 | 范围 | 当前状态 |
 | --- | --- |
-| 前端 | 三端路由、共用布局、Axios 封装和 Pinia 登录状态骨架已建立；业务页面为占位页，尚未接入业务接口。 |
-| 后端 | 模块化单体骨架已建立；`app` 提供 `/api/v1/health` 和 `/actuator/health`；业务模块目前只有包结构。 |
-| 认证授权 | Spring Security 已接入，目前仅放行健康检查；JWT 登录和 RBAC 尚未实现。 |
-| 数据库 | M1、M2、M3 和 D 的数据表设计文档已完成；`database/migration/V1__init_schema.sql` 已合并全量建表脚本（D 公共层、M1、M2、M3 共 29 张表），已在 CI 临时 MySQL 8.0 通过重放验证；`database/seed/R__init_sys_role.sql` 预置 7 个系统角色。 |
+| 前端 | 三端路由、共用布局、Axios 封装、Pinia 登录状态和按模块划分的业务演示页已完成；D-RBAC 的登录、注册、个人中心、用户与角色管理已接入真实后端，其余 D 模块和 M1–M3 仍使用 mock/演示数据。 |
+| 后端 | 模块化单体骨架已建立；`app` 提供 `/api/v1/health` 和 `/actuator/health`；`d-rbac` 已按契约实现注册、登录、退出、个人信息、用户管理、角色分配和院系查询，其他业务模块目前只有包结构。 |
+| 认证授权 | Spring Security + JWT 已落地：无状态鉴权、每请求重载角色；退出令牌写入进程内黑名单（多实例部署前必须替换为共享存储）。 |
+| 数据库 | M1、M2、M3 和 D 的数据表设计文档已完成；`database/migration/V1__init_schema.sql` 已合并全量建表脚本（D 公共层、M1、M2、M3 共 29 张表），已在 CI 临时 MySQL 8.0 通过重放验证；`R__init_sys_role.sql` 预置 7 个系统角色，`R__init_demo_user.sql` 预置 7 个院系和 11 个演示账号，`R__init_sys_user_role.sql` 预置这些账号的角色绑定。 |
+| API 契约 | 公共层 D 的三份 OpenAPI 契约已建立：`docs/api/common-layer-D-rbac-auth.openapi.yaml`、`common-layer-D-space-seat.openapi.yaml`、`common-layer-D-notify-audit.openapi.yaml`；M1、M2、M3 模块契约待补充。 |
 | 部署 | 本地编排可启动 MySQL、Flyway、后端和前端；生产编排从 SWR 拉取镜像，CI 在 `main` 推送后自动部署到 ECS。 |
-| 测试 | 目前只有健康检查单元测试；业务接口、跨模块集成和 E2E 测试需随功能补充。 |
+| 测试 | `d-rbac` 已有 52 个单元测试（JWT、服务层、控制器），`app` 有健康检查测试；`tests/integration/` 和 `tests/e2e/` 已按模块建立占位目录，接口集成用例待补。 |
+
+前端与后端的总体设计分别见 `docs/frontend/README.md` 和 `docs/backend/README.md`。目录结构、运行模式、模块边界、请求链路或认证授权方式变化时，必须同步更新对应文档。
 
 ## 4. 模块边界与决策
 
@@ -156,9 +168,10 @@ AI 不得自行新增顶层目录。确有必要时，先说明用途和影响�
 
 ### 6.1 API
 
-- 对外接口使用 OpenAPI 维护，`docs/api/openapi.yaml` 是契约（当前仅包含 `/health`）；代码和文档必须同步更新。
+- 对外接口和跨模块内部接口均使用 OpenAPI 维护，契约按模块/公共层拆分存放于 `docs/api/`；代码和文档必须同步更新。
+- 当前已建立公共层 D 的三份契约：RBAC 身份与权限、空间与座位主数据、通知与操作审计；M1、M2、M3 模块契约待补充。
+- 公共层契约的公共约定：成功直接返回业务 JSON；分页响应统一 `{ items, page, size, total }`；错误响应返回对应 HTTP 4xx 和稳定业务错误码 `{ code, message, timestamp, path }`（参数错误附带 `fieldErrors`），不得返回堆栈、SQL 或内部路径；`/internal/v1` 接口使用 `X-Internal-Token` 服务间鉴权。
 - 新增或修改接口时，必须覆盖成功、参数错误、权限不足和关键业务冲突。
-- 错误响应必须包含稳定错误码和可理解的信息，不得返回堆栈、SQL 或内部路径。
 
 ### 6.2 Flyway
 
@@ -169,7 +182,7 @@ AI 不得自行新增顶层目录。确有必要时，先说明用途和影响�
 - 从空库启动时必须能按顺序重放到最新版本。
 - 禁止手工修改数据库结构；临时排查也必须最终落实到迁移脚本。
 - 首个版本迁移 `V1__init_schema.sql` 已覆盖 D 公共层、M1、M2、M3 的全部建表脚本（29 张表），已执行后禁止修改；后续结构变化必须新增更高版本脚本，并与对应数据表设计文档同步提交。
-- 预置角色种子数据由 `database/seed/R__init_sys_role.sql` 提供（固定 id 1~7、`INSERT IGNORE` 幂等）；Flyway 已同时扫描 `migration/` 和 `seed/`，重复迁移随 `migrate` 自动执行。
+- 预置种子由 `database/seed/` 下的三个可重复迁移提供：`R__init_demo_user.sql`（7 个院系、11 个演示账号）、`R__init_sys_role.sql`（7 个系统角色）和 `R__init_sys_user_role.sql`（账号角色绑定）；使用固定 id 和幂等写法，并注意 Flyway 按描述字母序执行带来的依赖顺序。Flyway 已同时扫描 `migration/` 和 `seed/`，重复迁移随 `migrate` 自动执行。
 - 在 CI、测试和生产环境中，迁移必须由独立 Flyway 容器在应用启动前执行，不能依赖应用实例自行迁移。
 - 数据库和应用的发布、回滚方式必须在部署 ADR 中明确；部署 ADR 尚未建立，是当前已知缺口。
 
@@ -197,7 +210,7 @@ AI 不得自行新增顶层目录。确有必要时，先说明用途和影响�
 
 ### 7.2 AI 工作流程
 
-- 开始前阅读本文件、相关需求、ADR、接口契约和现有代码。
+- 开始前阅读本文件、相关需求、ADR、接口契约、前端/后端总体设计（`docs/frontend/README.md`、`docs/backend/README.md`）和现有代码。
 - 非琐碎任务（涉及多个文件、数据库、接口、跨模块、公共层或部署）先说明方案、影响面、拟修改文件和验证方式。
 - 涉及数据库、跨模块、公共层、部署、鉴权或新增接口的任务，必须等待人工确认后再编码。
 - 修改保持小而聚焦，不得顺手重构无关模块。
@@ -302,6 +315,7 @@ AI 不得自行新增顶层目录。确有必要时，先说明用途和影响�
 
 ### 10.4 配置
 
+- 后端 JWT 使用 `JWT_SECRET`（生产必须覆盖）和 `JWT_EXPIRES_IN`（秒，默认 7200）；仓库内默认值仅用于本地开发。
 - GitHub Actions 使用 GitHub Secrets 保存 `SWR_REGISTRY`、`SWR_USERNAME`、`SWR_PASSWORD`、`ECS_HOST`、`ECS_USER`、`ECS_SSH_KEY`。
 - 服务器 `.env` 放在仓库根目录，包含 `MYSQL_*`、`SWR_REGISTRY`、`SWR_ORG` 等变量；`SWR_ORG` 必须与 CI 推送使用的镜像组织名一致。
 - 仓库只提交 `.env.example`，不得提交真实 `.env`；`deploy/.env.example` 只作本地模板。
