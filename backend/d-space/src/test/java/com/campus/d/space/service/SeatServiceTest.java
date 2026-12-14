@@ -31,6 +31,8 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -310,5 +312,50 @@ class SeatServiceTest {
         verify(seats, never()).insertSeats(any(), any());
         verify(seats, never()).update(any(), any(), any());
         verify(connection, never()).commit();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"NORMAL, DISABLED", "DISABLED, RETIRED", "RETIRED, NORMAL"})
+    void internalSeatSnapshotKeepsIndependentStatesInReadOnlyTransaction(
+            ResourceStatus seatStatus, ResourceStatus roomStatus) throws SQLException {
+        when(source.getConnection()).thenReturn(connection);
+        Seat seat = seat(9, "001");
+        seat.setStatus(seatStatus);
+        when(seats.findById(9L)).thenReturn(seat);
+        when(rooms.findById(3L)).thenReturn(room(roomStatus));
+
+        var snapshot = service.getInternalSeatSnapshot(9L);
+
+        assertThat(snapshot.id()).isEqualTo(9L);
+        assertThat(snapshot.seatNo()).isEqualTo("001");
+        assertThat(snapshot.status()).isEqualTo(seatStatus);
+        assertThat(snapshot.roomId()).isEqualTo(3L);
+        assertThat(snapshot.roomStatus()).isEqualTo(roomStatus);
+        assertThat(snapshot.roomCode()).isEqualTo("R1");
+        assertThat(snapshot.roomName()).isEqualTo("一教");
+        assertThat(snapshot.departmentId()).isEqualTo(8L);
+        var order = inOrder(connection, seats, rooms);
+        order.verify(connection).setReadOnly(true);
+        order.verify(seats).findById(9L);
+        order.verify(rooms).findById(3L);
+        order.verify(connection).commit();
+        verifyNoInteractions(rbac, audit);
+    }
+
+    @Test
+    void missingInternalSeatDoesNotLoadRoom() throws SQLException {
+        when(source.getConnection()).thenReturn(connection);
+        error(() -> service.getInternalSeatSnapshot(9L), "SEAT_NOT_FOUND");
+        verify(connection).rollback();
+        verifyNoInteractions(rooms, rbac, audit);
+    }
+
+    @Test
+    void missingParentPreventsPartialSeatSnapshot() throws SQLException {
+        when(source.getConnection()).thenReturn(connection);
+        when(seats.findById(9L)).thenReturn(seat(9, "001"));
+        error(() -> service.getInternalSeatSnapshot(9L), "SEAT_NOT_FOUND");
+        verify(connection).rollback();
+        verifyNoInteractions(rbac, audit);
     }
 }

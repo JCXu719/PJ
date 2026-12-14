@@ -202,21 +202,35 @@ public class RoomService {
         RoomScope scope = RoomAccess.scope(rbac.me(authorization), mode);
         Map<Long, String> names = rbac.departments();
         return readOnly.execute(tx -> {
-            Room room = rooms.findById(roomId);
-            if (room == null) {
-                throw ApiException.notFound("ROOM_NOT_FOUND", "未找到指定的空间记录");
-            }
+            Room room = findRoom(roomId);
             if (!RoomAccess.canRead(scope, room)) {
                 throw ApiException.forbidden();
             }
-            RoomDTO dto = toRoom(room, names);
-            var summary = seats.summarizeByRoomId(roomId);
-            var slots = openingTimes.findByRoomId(roomId).stream().map(this::toOpeningTime).toList();
-            return new RoomDetailDTO(
-                    dto.id(), dto.roomCode(), dto.roomName(), dto.campus(), dto.building(), dto.floor(),
-                    dto.roomType(), dto.departmentId(), dto.departmentName(), dto.capacity(), dto.status(),
-                    dto.statusReason(), dto.createdAt(), dto.updatedAt(), summary, slots);
+            return detail(room, names);
         });
+    }
+
+    // 仅供服务间鉴权后的内部入口使用。快照保留院系 ID，不跨模块查询展示名称。
+    public RoomDetailDTO getInternalRoomSnapshot(Long roomId) {
+        return readOnly.execute(tx -> detail(findRoom(roomId), Map.of()));
+    }
+
+    private Room findRoom(Long roomId) {
+        Room room = rooms.findById(roomId);
+        if (room == null) {
+            throw ApiException.notFound("ROOM_NOT_FOUND", "未找到指定的空间记录");
+        }
+        return room;
+    }
+
+    private RoomDetailDTO detail(Room room, Map<Long, String> names) {
+        RoomDTO dto = toRoom(room, names);
+        var summary = seats.summarizeByRoomId(room.getId());
+        var slots = openingTimes.findByRoomId(room.getId()).stream().map(this::toOpeningTime).toList();
+        return new RoomDetailDTO(
+                dto.id(), dto.roomCode(), dto.roomName(), dto.campus(), dto.building(), dto.floor(),
+                dto.roomType(), dto.departmentId(), dto.departmentName(), dto.capacity(), dto.status(),
+                dto.statusReason(), dto.createdAt(), dto.updatedAt(), summary, slots);
     }
 
     private RoomDTO toRoom(Room room, Map<Long, String> names) {

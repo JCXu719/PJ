@@ -3,6 +3,7 @@ package com.campus.d.space.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -30,6 +31,8 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -176,5 +179,61 @@ class RoomServiceTest {
         when(rbac.departments()).thenThrow(ApiException.forbidden());
         assertThatThrownBy(() -> service.list(TOKEN, ViewMode.PUBLIC, QUERY)).isInstanceOf(ApiException.class);
         verifyNoInteractions(transactions, rooms, seats, times);
+    }
+
+    @ParameterizedTest
+    @EnumSource(ResourceStatus.class)
+    void internalRoomSnapshotReadsAllChildrenInOneReadOnlyTransaction(ResourceStatus status) {
+        var tx = new SimpleTransactionStatus();
+        when(transactions.getTransaction(any())).thenAnswer(call -> {
+            assertThat(call.getArgument(0, TransactionDefinition.class).isReadOnly()).isTrue();
+            return tx;
+        });
+        Room room = room(4L, status);
+        room.setCapacity(50);
+        when(rooms.findById(42L)).thenReturn(room);
+        var summary = new SeatSummaryDTO(3, 1, 1, 1);
+        when(seats.summarizeByRoomId(42L)).thenReturn(summary);
+        RoomOpeningTime slot = new RoomOpeningTime();
+        slot.setRoomId(42L);
+        slot.setWeekday(7);
+        slot.setOpenTime(LocalTime.of(8, 0, 15));
+        slot.setCloseTime(LocalTime.NOON);
+        slot.setIsEnabled(false);
+        slot.setCreatedAt(NOW);
+        slot.setUpdatedAt(NOW);
+        when(times.findByRoomId(42L)).thenReturn(List.of(slot));
+
+        var snapshot = service.getInternalRoomSnapshot(42L);
+
+        assertThat(snapshot.id()).isEqualTo(42L);
+        assertThat(snapshot.status()).isEqualTo(status);
+        assertThat(snapshot.capacity()).isEqualTo(50);
+        assertThat(snapshot.departmentId()).isEqualTo(4L);
+        assertThat(snapshot.departmentName()).isNull();
+        assertThat(snapshot.seatSummary()).isEqualTo(summary);
+        assertThat(snapshot.openingTimes()).singleElement().satisfies(item -> {
+            assertThat(item.weekday()).isEqualTo(7);
+            assertThat(item.openTime()).isEqualTo(LocalTime.of(8, 0, 15));
+            assertThat(item.closeTime()).isEqualTo(LocalTime.NOON);
+            assertThat(item.isEnabled()).isFalse();
+        });
+        var order = inOrder(transactions, rooms, seats, times);
+        order.verify(transactions).getTransaction(any());
+        order.verify(rooms).findById(42L);
+        order.verify(seats).summarizeByRoomId(42L);
+        order.verify(times).findByRoomId(42L);
+        order.verify(transactions).commit(tx);
+        verifyNoInteractions(rbac);
+    }
+
+    @Test
+    void missingInternalRoomStopsBeforeLoadingChildren() {
+        var tx = new SimpleTransactionStatus();
+        when(transactions.getTransaction(any())).thenReturn(tx);
+        assertThatThrownBy(() -> service.getInternalRoomSnapshot(42L)).isInstanceOfSatisfying(
+                ApiException.class, ex -> assertThat(ex.getCode()).isEqualTo("ROOM_NOT_FOUND"));
+        verify(transactions).rollback(tx);
+        verifyNoInteractions(rbac, seats, times);
     }
 }

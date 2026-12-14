@@ -65,11 +65,27 @@ public class SeatService {
         return readOnly.execute(tx -> {
             Seat seat = requireSeat(seats.findById(seatId));
             Room room = requireRoom(scope, rooms.findById(seat.getRoomId()));
-            SeatDTO dto = toSeat(seat);
-            return new SeatDetailDTO(dto.id(), dto.roomId(), dto.seatNo(), dto.hasFixedSocket(),
-                    dto.hasTrackSocket(), dto.status(), dto.statusReason(), dto.createdAt(), dto.updatedAt(),
-                    room.getRoomCode(), room.getRoomName(), room.getStatus(), room.getDepartmentId());
+            return detail(seat, room);
         });
+    }
+
+    // 仅供服务间鉴权后的内部入口使用，两个基础状态独立返回。
+    public SeatDetailDTO getInternalSeatSnapshot(Long seatId) {
+        return readOnly.execute(tx -> {
+            Seat seat = requireSeat(seats.findById(seatId));
+            Room room = rooms.findById(seat.getRoomId());
+            if (room == null) {
+                throw ApiException.notFound("SEAT_NOT_FOUND", "未找到指定的座位记录");
+            }
+            return detail(seat, room);
+        });
+    }
+
+    private SeatDetailDTO detail(Seat seat, Room room) {
+        SeatDTO dto = toSeat(seat);
+        return new SeatDetailDTO(dto.id(), dto.roomId(), dto.seatNo(), dto.hasFixedSocket(),
+                dto.hasTrackSocket(), dto.status(), dto.statusReason(), dto.createdAt(), dto.updatedAt(),
+                room.getRoomCode(), room.getRoomName(), room.getStatus(), room.getDepartmentId());
     }
 
     public SeatDTO create(String authorization, Long roomId, SeatInput item) {
