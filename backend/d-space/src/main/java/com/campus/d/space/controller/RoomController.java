@@ -9,13 +9,16 @@ import com.campus.d.space.dto.CreateRoomRequest;
 import com.campus.d.space.dto.RoomDTO;
 import com.campus.d.space.dto.RoomDetailDTO;
 import com.campus.d.space.dto.UpdateRoomRequest;
+import com.campus.d.space.dto.UpdateResourceStatusRequest;
 import com.campus.d.space.mapper.RoomQuery;
 import com.campus.d.space.service.RoomService;
+import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -40,6 +43,15 @@ public class RoomController {
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @Valid @RequestBody CreateRoomRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(roomService.create(authorization, request));
+    }
+
+    @PatchMapping("/{roomId}/status")
+    public RoomDTO updateStatus(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable Long roomId,
+            @RequestBody JsonNode body) {
+        checkRoomId(roomId);
+        return roomService.updateStatus(authorization, roomId, UpdateResourceStatusRequest.parse(body));
     }
 
     @PutMapping("/{roomId}")

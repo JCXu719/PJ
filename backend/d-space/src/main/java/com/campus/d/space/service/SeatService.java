@@ -11,6 +11,7 @@ import com.campus.d.space.dto.SeatDTO;
 import com.campus.d.space.dto.SeatDetailDTO;
 import com.campus.d.space.dto.SeatInput;
 import com.campus.d.space.dto.SeatListData;
+import com.campus.d.space.dto.UpdateResourceStatusRequest;
 import com.campus.d.space.mapper.RoomMapper;
 import com.campus.d.space.mapper.RoomScope;
 import com.campus.d.space.mapper.SeatMapper;
@@ -37,11 +38,14 @@ public class SeatService {
     private final RoomMapper rooms;
     private final SeatMapper seats;
     private final Optional<SpaceAuditPort> audit;
+    private final Optional<SpaceReservationPort> reservations;
     private final TransactionTemplate readOnly;
     private final TransactionTemplate write;
 
     public SeatService(RbacClient rbac, RoomMapper rooms, SeatMapper seats,
-            PlatformTransactionManager transactions, Optional<SpaceAuditPort> audit) {
+            PlatformTransactionManager transactions, Optional<SpaceAuditPort> audit,
+            Optional<SpaceReservationPort> reservations) {
+        this.reservations = reservations;
         this.rbac = rbac;
         this.rooms = rooms;
         this.seats = seats;
@@ -140,6 +144,40 @@ public class SeatService {
         });
     }
 
+    public SeatDTO updateStatus(String authorization, Long seatId, UpdateResourceStatusRequest request) {
+        var viewer = rbac.me(authorization);
+        RoomScope scope = RoomAccess.statusScope(viewer, request.status());
+        Long roomId = requireSeat(seats.findById(seatId)).getRoomId();
+        return write.execute(tx -> {
+            Room room = requireRoom(scope, rooms.findByIdForUpdate(roomId));
+            Seat current = lockSeat(seatId, roomId);
+            ResourceStatus before = current.getStatus();
+            if (before == request.status()) {
+                return toSeat(current);
+            }
+            if (before == ResourceStatus.RETIRED) {
+                throw retired();
+            }
+            SpaceAuditPort port = audit.orElseThrow(SpaceAuditPort::unavailable);
+            SpaceReservationPort.requireReady(reservations, roomId, seatId, before, request.status());
+            if (seats.updateStatus(seatId, roomId, before, request.status(), request.storedReason()) != 1) {
+                throw ApiException.conflict("SEAT_STATUS_CONFLICT", "座位状态已变化，请刷新后重试");
+            }
+            SeatDTO saved = toSeat(requireSeat(seats.findById(seatId)));
+            record(port, viewer.id(), room, "SEAT", seatId, "UPDATE_SEAT_STATUS", before, saved.status(),
+                    request.reason());
+            return saved;
+        });
+    }
+
+    private Seat lockSeat(Long seatId, Long roomId) {
+        Seat current = requireSeat(seats.findByIdForUpdate(seatId));
+        if (!roomId.equals(current.getRoomId())) {
+            throw ApiException.forbidden();
+        }
+        return current;
+    }
+
     public SeatDTO update(String authorization, Long seatId, SeatInput item) {
         var viewer = rbac.me(authorization);
         RoomScope scope = RoomAccess.scope(viewer, ViewMode.ADMIN);
@@ -147,10 +185,7 @@ public class SeatService {
         Long roomId = requireSeat(seats.findById(seatId)).getRoomId();
         return write.execute(tx -> {
             Room room = requireRoom(scope, rooms.findByIdForUpdate(roomId));
-            Seat current = requireSeat(seats.findByIdForUpdate(seatId));
-            if (!roomId.equals(current.getRoomId())) {
-                throw ApiException.forbidden();
-            }
+            Seat current = lockSeat(seatId, roomId);
             if (current.getStatus() == ResourceStatus.RETIRED) {
                 throw retired();
             }

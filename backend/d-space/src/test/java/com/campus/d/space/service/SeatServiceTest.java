@@ -62,7 +62,7 @@ class SeatServiceTest {
     }
 
     private SeatService service(Optional<SpaceAuditPort> port) {
-        return new SeatService(rbac, rooms, seats, new DataSourceTransactionManager(source), port);
+        return new SeatService(rbac, rooms, seats, new DataSourceTransactionManager(source), port, Optional.empty());
     }
 
     private void login(Role role) throws SQLException {

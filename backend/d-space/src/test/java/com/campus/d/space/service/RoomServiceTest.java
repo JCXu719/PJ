@@ -56,7 +56,7 @@ class RoomServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new RoomService(rbac, rooms, seats, times, transactions, Optional.empty());
+        service = new RoomService(rbac, rooms, seats, times, transactions, Optional.empty(), Optional.empty());
     }
 
     private void login(Role... roles) {

@@ -66,7 +66,7 @@ class RoomWriteServiceTest {
     }
 
     private RoomService service(Optional<SpaceAuditPort> port) {
-        return new RoomService(rbac, rooms, seats, times, new DataSourceTransactionManager(source), port);
+        return new RoomService(rbac, rooms, seats, times, new DataSourceTransactionManager(source), port, Optional.empty());
     }
 
     private void login(Role... roles) {

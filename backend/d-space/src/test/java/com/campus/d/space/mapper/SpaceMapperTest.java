@@ -407,6 +407,33 @@ class SpaceMapperTest {
         return sql.getValue().replaceAll("\\s+", " ").trim();
     }
 
+    @Test
+    void restoringRoomBindsSqlNullAndChecksPreviousStatus() throws SQLException {
+        when(statement.getUpdateCount()).thenReturn(1);
+        assertThat(context.getBean(RoomMapper.class)
+                .updateStatus(3L, ResourceStatus.DISABLED, ResourceStatus.NORMAL, null)).isOne();
+        assertThat(preparedSql()).isEqualTo("UPDATE d_room SET status = ?, status_reason = ? "
+                + "WHERE id = ? AND status = ? AND status != 'RETIRED'");
+        verify(statement).setString(1, "NORMAL");
+        verify(statement).setNull(2, Types.VARCHAR);
+        verify(statement).setLong(3, 3L);
+        verify(statement).setString(4, "DISABLED");
+    }
+
+    @Test
+    void seatStatusUpdateBindsReasonAndGuardsParentAndPreviousState() throws SQLException {
+        when(statement.getUpdateCount()).thenReturn(1);
+        assertThat(context.getBean(SeatMapper.class)
+                .updateStatus(9L, 3L, ResourceStatus.NORMAL, ResourceStatus.DISABLED, "检修")).isOne();
+        assertThat(preparedSql()).isEqualTo("UPDATE d_seat SET status = ?, status_reason = ? "
+                + "WHERE id = ? AND room_id = ? AND status = ? AND status != 'RETIRED'");
+        verify(statement).setString(1, "DISABLED");
+        verify(statement).setString(2, "检修");
+        verify(statement).setLong(3, 9L);
+        verify(statement).setLong(4, 3L);
+        verify(statement).setString(5, "NORMAL");
+    }
+
     private void columns(String... names) throws SQLException {
         ResultSetMetaData metadata = mock(ResultSetMetaData.class);
         when(rows.getMetaData()).thenReturn(metadata);

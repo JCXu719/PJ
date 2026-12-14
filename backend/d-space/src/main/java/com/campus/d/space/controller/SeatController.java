@@ -8,12 +8,14 @@ import com.campus.d.space.dto.SeatDTO;
 import com.campus.d.space.dto.SeatDetailDTO;
 import com.campus.d.space.dto.SeatInput;
 import com.campus.d.space.dto.SeatListData;
+import com.campus.d.space.dto.UpdateResourceStatusRequest;
 import com.campus.d.space.mapper.SeatQuery;
 import com.campus.d.space.service.SeatService;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -87,6 +89,15 @@ public class SeatController {
             @RequestBody JsonNode body) {
         checkId("roomId", roomId);
         return service.batch(authorization, roomId, SeatInput.batch(body));
+    }
+
+    @PatchMapping("/seats/{seatId}/status")
+    public SeatDTO updateStatus(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable Long seatId,
+            @RequestBody JsonNode body) {
+        checkId("seatId", seatId);
+        return service.updateStatus(authorization, seatId, UpdateResourceStatusRequest.parse(body));
     }
 
     @PutMapping("/seats/{seatId}")

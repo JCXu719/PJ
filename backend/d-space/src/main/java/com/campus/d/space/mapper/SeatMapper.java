@@ -1,5 +1,6 @@
 package com.campus.d.space.mapper;
 
+import com.campus.d.space.domain.ResourceStatus;
 import com.campus.d.space.domain.Seat;
 import com.campus.d.space.dto.SeatInput;
 import com.campus.d.space.dto.SeatSummaryDTO;
@@ -27,4 +28,7 @@ public interface SeatMapper {
     int insertSeats(@Param("roomId") Long roomId, @Param("items") List<SeatInput> items);
 
     int update(@Param("id") Long id, @Param("roomId") Long roomId, @Param("item") SeatInput item);
+
+    int updateStatus(@Param("id") Long id, @Param("roomId") Long roomId, @Param("before") ResourceStatus before,
+            @Param("status") ResourceStatus status, @Param("reason") String reason);
 }

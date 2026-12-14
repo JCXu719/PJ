@@ -38,6 +38,15 @@ final class RoomAccess {
         return new RoomScope(RoomScope.Kind.ROOM_IDS, null, ids);
     }
 
+    static RoomScope statusScope(RbacClient.Viewer viewer, ResourceStatus target) {
+        RoomScope scope = scope(viewer, ViewMode.ADMIN);
+        // 暂行规则：ROOM 授权仅能停用和恢复，注销（包括重复注销）需要 GLOBAL。
+        if (target == ResourceStatus.RETIRED && scope.kind() != RoomScope.Kind.ALL) {
+            throw ApiException.forbidden();
+        }
+        return scope;
+    }
+
     static boolean canRead(RoomScope scope, Room room) {
         return switch (scope.kind()) {
             case PUBLIC -> room.getStatus() == ResourceStatus.NORMAL

@@ -13,6 +13,7 @@ import com.campus.d.space.dto.RoomDTO;
 import com.campus.d.space.dto.RoomDetailDTO;
 import com.campus.d.space.dto.RoomFields;
 import com.campus.d.space.dto.UpdateRoomRequest;
+import com.campus.d.space.dto.UpdateResourceStatusRequest;
 import com.campus.d.space.mapper.RoomMapper;
 import com.campus.d.space.mapper.RoomOpeningTimeMapper;
 import com.campus.d.space.mapper.RoomQuery;
@@ -44,6 +45,7 @@ public class RoomService {
     private final TransactionTemplate readOnly;
     private final TransactionTemplate write;
     private final Optional<SpaceAuditPort> audit;
+    private final Optional<SpaceReservationPort> reservations;
 
     public RoomService(
             RbacClient rbac,
@@ -51,7 +53,9 @@ public class RoomService {
             SeatMapper seats,
             RoomOpeningTimeMapper openingTimes,
             PlatformTransactionManager transactions,
-            Optional<SpaceAuditPort> audit) {
+            Optional<SpaceAuditPort> audit,
+            Optional<SpaceReservationPort> reservations) {
+        this.reservations = reservations;
         this.audit = audit;
         this.write = new TransactionTemplate(transactions);
         this.rbac = rbac;
@@ -69,6 +73,40 @@ public class RoomService {
         }
         Map<Long, String> names = departmentNames(request);
         return write.execute(tx -> save(viewer.id(), null, request, names, "登记空间"));
+    }
+
+    public RoomDTO updateStatus(String authorization, Long roomId, UpdateResourceStatusRequest request) {
+        var viewer = rbac.me(authorization);
+        RoomScope scope = RoomAccess.statusScope(viewer, request.status());
+        if (scope.kind() != RoomScope.Kind.ALL && !scope.roomIds().contains(roomId)) {
+            throw ApiException.forbidden();
+        }
+        Map<Long, String> names = rbac.departments();
+        return write.execute(tx -> {
+            Room current = rooms.findByIdForUpdate(roomId);
+            if (current == null) {
+                throw ApiException.notFound("ROOM_NOT_FOUND", "未找到指定的空间记录");
+            }
+            ResourceStatus before = current.getStatus();
+            if (before == request.status()) {
+                return toRoom(current, names);
+            }
+            if (before == ResourceStatus.RETIRED) {
+                throw retired();
+            }
+            SpaceAuditPort port = audit.orElseThrow(SpaceAuditPort::unavailable);
+            SpaceReservationPort.requireReady(reservations, roomId, null, before, request.status());
+            if (rooms.updateStatus(roomId, before, request.status(), request.storedReason()) != 1) {
+                throw ApiException.conflict("ROOM_STATUS_CONFLICT", "空间状态已变化，请刷新后重试");
+            }
+            RoomDTO saved = toRoom(findRoom(roomId), names);
+            var event = new SpaceAuditPort.Event(
+                    UUID.randomUUID().toString(), "D", "ROOM", roomId.toString(), roomId,
+                    current.getDepartmentId(), viewer.id(), "UPDATE_ROOM_STATUS", before.name(),
+                    saved.status().name(), request.reason(), "SUCCESS", OffsetDateTime.now(BEIJING));
+            SpaceAuditPort.requireReceipt(port, event);
+            return saved;
+        });
     }
 
     public RoomDTO update(String authorization, Long id, UpdateRoomRequest request) {

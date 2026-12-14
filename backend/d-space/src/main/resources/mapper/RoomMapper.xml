@@ -91,4 +91,10 @@
         SELECT COUNT(*) FROM d_room
         <include refid="searchConditions"/>
     </select>
+
+    <update id="updateStatus">
+        UPDATE d_room
+        SET status = #{status}, status_reason = #{reason,jdbcType=VARCHAR}
+        WHERE id = #{id} AND status = #{before} AND status != 'RETIRED'
+    </update>
 </mapper>

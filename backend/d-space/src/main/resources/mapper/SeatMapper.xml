@@ -80,4 +80,10 @@
             has_track_socket = #{item.hasTrackSocket}
         WHERE id = #{id} AND room_id = #{roomId} AND status != 'RETIRED'
     </update>
+
+    <update id="updateStatus">
+        UPDATE d_seat
+        SET status = #{status}, status_reason = #{reason,jdbcType=VARCHAR}
+        WHERE id = #{id} AND room_id = #{roomId} AND status = #{before} AND status != 'RETIRED'
+    </update>
 </mapper>
