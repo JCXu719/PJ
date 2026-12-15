@@ -133,6 +133,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { useAuthStore } from '@/stores/auth'
 import { listRooms, listSeats } from '@/api/d-space'
+import { collectPages } from '@/modules/d-space/model'
 import { todayAt, timeOptions, weekdayLabel } from '@/utils/date'
 import { createBooking, getOccupiedSeatIds, refreshOccupiedSeats } from '@/modules/m1-seat/service'
 
@@ -242,12 +243,13 @@ function selectSeat(seat) {
 async function loadAll() {
   loading.value = true
   try {
-    const page = await listRooms({ status: 'NORMAL', viewMode: 'PUBLIC', size: 100 })
-    rooms.value = page.items || []
-    const seatPages = await Promise.all(rooms.value.map((room) => listSeats(room.id)))
+    rooms.value = await collectPages((page, size) => listRooms({ status: 'NORMAL', viewMode: 'PUBLIC', page, size }))
+    const seatLists = await Promise.all(
+      rooms.value.map((room) => collectPages((page, size) => listSeats(room.id, { viewMode: 'PUBLIC', page, size }))),
+    )
     const map = {}
     rooms.value.forEach((room, index) => {
-      map[room.id] = seatPages[index].items || []
+      map[room.id] = seatLists[index]
     })
     seatsByRoom.value = map
     if (!rooms.value.some((room) => room.id === selectedRoomId.value)) {

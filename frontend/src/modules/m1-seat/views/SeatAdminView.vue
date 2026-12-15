@@ -64,6 +64,7 @@ import StatusTag from '@/components/StatusTag.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { fmtDateTime } from '@/utils/date'
 import { listRooms } from '@/api/d-space'
+import { collectPages } from '@/modules/d-space/model'
 import { cancelByAdmin, listAllBookings } from '@/modules/m1-seat/service'
 import { useAuthStore } from '@/stores/auth'
 
@@ -86,8 +87,7 @@ async function load() {
   try {
     bookings.value = await listAllBookings()
     if (!rooms.value.length) {
-      const page = await listRooms({ size: 100 })
-      rooms.value = page.items || []
+      rooms.value = await collectPages((page, size) => listRooms({ viewMode: 'ADMIN', page, size }))
     }
   } catch (error) {
     ElMessage.error(error.message || '预约数据加载失败')
