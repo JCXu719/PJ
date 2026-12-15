@@ -25,8 +25,35 @@ export function batchPayload({ prefix, start, count, hasFixedSocket, hasTrackSoc
   })
 }
 
+export function previewBatchSeats({ prefix = '', start = '', count = 1, hasFixedSocket = false, hasTrackSocket = false }) {
+  if (!start) return { valid: false, message: '请输入起始编号以预览生成结果（如 001）' }
+  try {
+    const items = batchPayload({ prefix, start, count, hasFixedSocket, hasTrackSocket })
+    const seatNos = items.map(item => item.seatNo)
+    const truncated = seatNos.length > 4
+    const samples = truncated ? [...seatNos.slice(0, 3), seatNos.at(-1)] : seatNos
+    return { valid: true, total: seatNos.length, samples, truncated }
+  } catch (error) {
+    return { valid: false, message: error.message }
+  }
+}
+
 export function slotPayload({ weekday, openTime, closeTime, isEnabled }) {
   return { weekday, openTime, closeTime, isEnabled }
+}
+
+export function sortOpeningSlots(slots) {
+  return [...slots].sort((a, b) => a.weekday - b.weekday
+    || a.openTime.localeCompare(b.openTime)
+    || a.closeTime.localeCompare(b.closeTime))
+}
+
+export function presetOpeningSlots(existing, weekdays, openTime = '08:00:00', closeTime = '22:00:00') {
+  const occupied = new Set(existing.map(slot => slot.weekday))
+  const added = weekdays
+    .filter(day => !occupied.has(day))
+    .map(weekday => ({ weekday, openTime, closeTime, isEnabled: true }))
+  return { slots: sortOpeningSlots([...existing, ...added]), addedCount: added.length }
 }
 
 const time = /^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/
