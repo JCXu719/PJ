@@ -24,6 +24,7 @@
           <el-option label="已注销" value="RETIRED" />
         </el-select>
         <div class="filter-bar-spacer" />
+        <el-button v-if="hasFilters" :disabled="loading" @click="resetFilters">重置</el-button>
         <el-button :loading="loading" @click="load()">刷新</el-button>
       </div>
 
@@ -258,8 +259,15 @@ const { data: result, loading, error, run } = useQuery()
 const keyword = ref('')
 const roomType = ref('')
 const status = ref('')
+const hasFilters = computed(() => Boolean(keyword.value || roomType.value || status.value))
 const page = ref(1)
 const size = 20
+
+function resetFilters() {
+  keyword.value = ''
+  roomType.value = ''
+  status.value = ''
+}
 
 function load(next = page.value) {
   page.value = next

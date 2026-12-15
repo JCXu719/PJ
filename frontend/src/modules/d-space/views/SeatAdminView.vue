@@ -22,9 +22,14 @@
         <el-input v-model="seatNo" maxlength="32" placeholder="按座位编号查找" clearable style="width: 170px">
           <template #prefix><AppIcon name="search" size="sm" /></template>
         </el-input>
-        <el-checkbox v-model="socketOnly">仅看带插座</el-checkbox>
+        <el-select v-model="socketFilter" placeholder="全部插座" clearable style="width: 145px">
+          <el-option label="任一插座" value="ANY" />
+          <el-option label="有固定插座" value="FIXED" />
+          <el-option label="有导轨插座" value="TRACK" />
+        </el-select>
         <div class="filter-bar-spacer" />
         <span class="text-xs faint">{{ result ? `共 ${total} 个座位` : '' }}</span>
+        <el-button v-if="hasFilters" :disabled="saving || loading" @click="resetFilters">重置</el-button>
         <el-button :disabled="saving" :loading="roomsLoading || loading" @click="loadRooms">刷新</el-button>
       </div>
       <el-alert v-if="room?.status === 'RETIRED'" type="info" show-icon :closable="false"
@@ -147,14 +152,25 @@ const room = computed(() => rooms.value?.find(item => item.id === roomId.value))
 const canCreate = computed(() => !!room.value && room.value.status !== 'RETIRED' && !saving.value)
 const status = ref('')
 const seatNo = ref('')
-const socketOnly = ref(false)
+const socketFilter = ref('')
+const socketOnly = computed({
+  get: () => socketFilter.value === 'ANY',
+  set: value => { socketFilter.value = value ? 'ANY' : '' },
+})
+const hasFilters = computed(() => Boolean(status.value || seatNo.value || socketFilter.value))
 const page = ref(1)
 const size = 20
 const total = computed(() => result.value?.total ?? 0)
 const rows = computed(() => {
   const items = result.value?.items || []
-  return socketOnly.value ? items.slice((page.value - 1) * size, page.value * size) : items
+  return socketFilter.value === 'ANY' ? items.slice((page.value - 1) * size, page.value * size) : items
 })
+
+function resetFilters() {
+  status.value = ''
+  seatNo.value = ''
+  socketFilter.value = ''
+}
 
 function loadRooms() {
   const queryRoomId = Number(route?.query?.roomId)
@@ -175,9 +191,11 @@ function loadSeats() {
     viewMode: 'ADMIN',
     status: status.value || undefined,
     seatNo: seatNo.value.trim() || undefined,
+    hasFixedSocket: socketFilter.value === 'FIXED' ? true : undefined,
+    hasTrackSocket: socketFilter.value === 'TRACK' ? true : undefined,
   }
   return querySeats(async current => {
-    if (!socketOnly.value) return listSeats(id, { ...params, page: page.value, size })
+    if (socketFilter.value !== 'ANY') return listSeats(id, { ...params, page: page.value, size })
     // 后端双条件为 AND，任一插座须按服务端顺序跨页筛选，再对结果分页。
     const all = await collectPages((page, size) => listSeats(id, { ...params, page, size }), current)
     const items = all.filter(item => item.hasFixedSocket || item.hasTrackSocket)
@@ -187,10 +205,10 @@ function loadSeats() {
 
 function changePage(next) {
   page.value = next
-  if (!socketOnly.value) return loadSeats()
+  if (socketFilter.value !== 'ANY') return loadSeats()
 }
 
-watch([roomId, status, seatNo, socketOnly], () => {
+watch([roomId, status, seatNo, socketFilter], () => {
   page.value = 1
   loadSeats()
 }, { flush: 'sync' })
