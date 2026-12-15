@@ -569,3 +569,60 @@ test('座位管理支持按编号筛选与批量登记实时预览', async t => 
   assert.equal(view.batchPreview.total, 6)
   assert.deepEqual(view.batchPreview.samples, ['A-001', 'A-002', 'A-003', 'A-006'])
 })
+
+test('筛选重置与固定/导轨插座独立筛选传递正确查询参数', async t => {
+  const roomView = await mount(t, 'Room')
+  roomView.keyword = 'A'
+  roomView.roomType = 'CLASSROOM'
+  roomView.status = 'NORMAL'
+  assert.equal(roomView.hasFilters, true)
+  roomView.resetFilters()
+  assert.equal(roomView.hasFilters, false)
+  assert.deepEqual([roomView.keyword, roomView.roomType, roomView.status], ['', '', ''])
+
+  const calls = []
+  http.defaults.adapter = async config => {
+    if (config.url === '/rooms') return response({ items: [{ id: 1, status: 'NORMAL' }], page: 1, size: 100, total: 1 })
+    calls.push(config.params)
+    return response({ items: [], page: 1, size: 20, total: 0 })
+  }
+  const seatView = await mount(t, 'Seat')
+  calls.length = 0
+  seatView.socketFilter = 'FIXED'
+  await setImmediate()
+  assert.equal(calls.at(-1).hasFixedSocket, true)
+  assert.equal(calls.at(-1).hasTrackSocket, undefined)
+  seatView.socketFilter = 'TRACK'
+  await setImmediate()
+  assert.equal(calls.at(-1).hasTrackSocket, true)
+  assert.equal(calls.at(-1).hasFixedSocket, undefined)
+  assert.equal(seatView.hasFilters, true)
+  seatView.resetFilters()
+  assert.equal(seatView.hasFilters, false)
+})
+
+test('M1 预约管理与签到码页以 ADMIN 视角加载空间并支持翻页，不触发 403', async t => {
+  const calls = []
+  http.defaults.adapter = async config => {
+    calls.push([config.url, config.params])
+    if (config.url === '/rooms') {
+      assert.equal(config.params.viewMode, 'ADMIN')
+      const page = config.params.page
+      return response({
+        items: [{ id: page, roomName: `空间${page}`, status: 'NORMAL' }],
+        page, size: 1, total: 2,
+      })
+    }
+    return response({ items: [], total: 0 })
+  }
+  const m1Admin = (await load('modules/m1-seat/views/SeatAdminView.vue')).default
+  const renderer = createRenderer({ createComment: () => ({}), insert() {}, remove() {}, parentNode() {} })
+  const app = renderer.createApp({ ...m1Admin, render: () => null })
+  app.use(pinia)
+  app.provide(ssrContextKey, {})
+  app.mount({})
+  t.after(() => app.unmount())
+  await app._instance.setupState.load()
+  assert.deepEqual(app._instance.setupState.rooms.map(r => r.id), [1, 2])
+  assert.equal(calls.filter(([url]) => url === '/rooms').length, 2)
+})
