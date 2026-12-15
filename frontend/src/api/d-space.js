@@ -4,8 +4,8 @@ export function listRooms(params = {}) {
   return http.get('/rooms', { params })
 }
 
-export function getRoom(roomId) {
-  return http.get(`/rooms/${roomId}`)
+export function getRoom(roomId, params = {}) {
+  return http.get(`/rooms/${roomId}`, { params })
 }
 
 export function createRoom(payload) {
@@ -17,11 +17,19 @@ export function updateRoom(roomId, payload) {
 }
 
 export function updateRoomStatus(roomId, payload) {
-  return http.put(`/rooms/${roomId}/status`, payload)
+  return http.patch(`/rooms/${roomId}/status`, payload)
 }
 
-export function listSeats(roomId) {
-  return http.get(`/rooms/${roomId}/seats`)
+export function listSeats(roomId, params = {}) {
+  return http.get(`/rooms/${roomId}/seats`, { params })
+}
+
+export function getSeat(seatId, params = {}) {
+  return http.get(`/seats/${seatId}`, { params })
+}
+
+export function createSeat(roomId, payload) {
+  return http.post(`/rooms/${roomId}/seats`, payload)
 }
 
 export function batchCreateSeats(roomId, seats) {
@@ -33,11 +41,11 @@ export function updateSeat(seatId, payload) {
 }
 
 export function updateSeatStatus(seatId, payload) {
-  return http.put(`/seats/${seatId}/status`, payload)
+  return http.patch(`/seats/${seatId}/status`, payload)
 }
 
-export function listOpeningTimes(roomId) {
-  return http.get(`/rooms/${roomId}/opening-times`)
+export function listOpeningTimes(roomId, params = {}) {
+  return http.get(`/rooms/${roomId}/opening-times`, { params })
 }
 
 export function replaceOpeningTimes(roomId, slots) {

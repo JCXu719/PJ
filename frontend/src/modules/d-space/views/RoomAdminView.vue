@@ -2,7 +2,7 @@
   <div>
     <PageHeader eyebrow="D 公共层 · 空间与座位主数据" title="自习室管理">
       <template #actions>
-        <el-button type="primary" @click="openCreate">
+        <el-button v-if="globalAccess" type="primary" :disabled="saving" @click="openCreate">
           <AppIcon name="plus" />&nbsp;登记自习室
         </el-button>
       </template>
@@ -10,7 +10,7 @@
 
     <SurfaceCard title="空间列表" icon="building" flush>
       <div class="filter-bar surface-body">
-        <el-input v-model="keyword" placeholder="空间编号或名称" clearable>
+        <el-input v-model="keyword" maxlength="100" placeholder="空间编号或名称" clearable>
           <template #prefix><AppIcon name="search" size="sm" /></template>
         </el-input>
         <el-select v-model="status" placeholder="全部状态" clearable>
@@ -19,10 +19,11 @@
           <el-option label="已注销" value="RETIRED" />
         </el-select>
         <div class="filter-bar-spacer" />
-        <el-button :loading="loading" @click="load">刷新</el-button>
+        <el-button :loading="loading" @click="load()">刷新</el-button>
       </div>
 
-      <el-table v-loading="loading" :data="filtered" style="width: 100%">
+      <el-alert v-if="error" type="error" :title="'空间列表加载失败：' + error" :closable="false" />
+      <el-table v-else v-loading="loading" :data="result?.items || []" style="width: 100%">
         <el-table-column label="空间" min-width="220">
           <template #default="{ row }">
             <strong>{{ row.roomName }}</strong>
@@ -30,14 +31,14 @@
           </template>
         </el-table-column>
         <el-table-column label="位置" min-width="190">
-          <template #default="{ row }">{{ row.campus }} · {{ row.building }} {{ row.floor }}F</template>
+          <template #default="{ row }">{{ [row.campus, row.building, row.floor == null ? '' : row.floor + 'F'].filter(Boolean).join(' · ') }}</template>
         </el-table-column>
         <el-table-column label="类型" width="130">
           <template #default="{ row }">{{ TYPE_LABELS[row.roomType] || row.roomType }}</template>
         </el-table-column>
         <el-table-column prop="capacity" label="容量" width="80" />
         <el-table-column label="归属" width="130">
-          <template #default="{ row }">{{ row.departmentName || '全校统一开放' }}</template>
+          <template #default="{ row }">{{ row.departmentName || (row.departmentId ? '院系 ' + row.departmentId : '全校统一开放') }}</template>
         </el-table-column>
         <el-table-column label="状态" width="110">
           <template #default="{ row }">
@@ -45,49 +46,54 @@
             <p v-if="row.statusReason" class="text-xs faint mt-8">{{ row.statusReason }}</p>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="230" fixed="right">
+        <el-table-column label="操作" width="285" fixed="right">
           <template #default="{ row }">
-            <div class="inline-actions">
-              <el-button size="small" @click="openEdit(row)">编辑</el-button>
-              <el-button size="small" @click="openOpening(row)">开放时间</el-button>
-              <el-button v-if="row.status === 'NORMAL'" size="small" @click="changeStatus(row, 'DISABLED')">停用</el-button>
-              <el-button v-else-if="row.status === 'DISABLED'" size="small" @click="changeStatus(row, 'NORMAL')">恢复</el-button>
+            <div v-if="row.status !== 'RETIRED'" class="inline-actions">
+              <el-button size="small" :disabled="saving" @click="openEdit(row)">编辑</el-button>
+              <el-button size="small" :disabled="saving" @click="openOpening(row)">开放时间</el-button>
+              <el-button v-if="row.status === 'NORMAL'" size="small" :disabled="saving" @click="changeStatus(row, 'DISABLED')">停用</el-button>
+              <el-button v-else-if="row.status === 'DISABLED'" size="small" :disabled="saving" @click="changeStatus(row, 'NORMAL')">恢复</el-button>
+              <el-button v-if="globalAccess" size="small" :disabled="saving" type="danger" plain @click="changeStatus(row, 'RETIRED')">注销</el-button>
             </div>
+            <span v-else class="faint">已注销</span>
           </template>
         </el-table-column>
       </el-table>
+      <el-pagination v-if="result" class="surface-body" layout="total, prev, pager, next"
+        :current-page="page" :page-size="size" :total="result.total" @current-change="load" />
     </SurfaceCard>
 
-    <el-dialog v-model="formVisible" :title="editing ? '编辑自习室' : '登记自习室'" width="620px">
-      <el-form ref="formRef" :model="form" :rules="formRules" label-position="top">
+    <el-dialog v-model="formVisible" :before-close="closeDialog" destroy-on-close :title="editing ? '编辑自习室' : '登记自习室'" width="620px">
+      <el-alert v-if="departmentError" :title="'院系加载失败：' + departmentError" type="error" :closable="false" />
+      <el-form ref="formRef" :disabled="saving" :model="form" :rules="formRules" label-position="top">
         <div class="form-grid">
           <el-form-item label="空间编号" prop="roomCode">
-            <el-input v-model="form.roomCode" placeholder="如 HD-J1-A101" />
+            <el-input v-model="form.roomCode" :disabled="!globalAccess" maxlength="32" placeholder="如 HD-J1-A101" />
           </el-form-item>
           <el-form-item label="空间名称" prop="roomName">
-            <el-input v-model="form.roomName" placeholder="如 第一教学楼 A101" />
+            <el-input v-model="form.roomName" maxlength="100" placeholder="如 第一教学楼 A101" />
           </el-form-item>
           <el-form-item label="校区" prop="campus">
-            <el-input v-model="form.campus" placeholder="如 邯郸校区" />
+            <el-input v-model="form.campus" :disabled="!globalAccess" maxlength="50" placeholder="如 邯郸校区" />
           </el-form-item>
           <el-form-item label="楼宇" prop="building">
-            <el-input v-model="form.building" placeholder="如 第一教学楼" />
+            <el-input v-model="form.building" :disabled="!globalAccess" maxlength="50" placeholder="如 第一教学楼" />
           </el-form-item>
           <el-form-item label="楼层" prop="floor">
-            <el-input-number v-model="form.floor" :min="1" :max="30" style="width: 100%" />
+            <el-input-number v-model="form.floor" :disabled="!globalAccess" :min="-10" :max="200" step-strictly style="width: 100%" />
           </el-form-item>
           <el-form-item label="空间类型" prop="roomType">
-            <el-select v-model="form.roomType" style="width: 100%">
+            <el-select v-model="form.roomType" :disabled="!globalAccess" style="width: 100%">
               <el-option label="普通教室" value="CLASSROOM" />
               <el-option label="图书馆自习室" value="LIBRARY_STUDY" />
               <el-option label="其他自习空间" value="OTHER_STUDY" />
             </el-select>
           </el-form-item>
           <el-form-item label="容量（人）" prop="capacity">
-            <el-input-number v-model="form.capacity" :min="1" :max="500" style="width: 100%" />
+            <el-input-number v-model="form.capacity" :disabled="!globalAccess" :min="1" :max="2147483647" step-strictly style="width: 100%" />
           </el-form-item>
           <el-form-item label="所属院系（留空为全校开放）">
-            <el-select v-model="form.departmentId" placeholder="全校统一开放" clearable style="width: 100%">
+            <el-select v-model="form.departmentId" :disabled="!globalAccess" placeholder="全校统一开放" clearable style="width: 100%">
               <el-option v-for="dept in departments" :key="dept.departmentId" :label="dept.departmentName" :value="dept.departmentId" />
             </el-select>
           </el-form-item>
@@ -95,45 +101,55 @@
       </el-form>
       <template #footer>
         <div class="dialog-footer">
-          <el-button @click="formVisible = false">取消</el-button>
-          <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+          <el-button :disabled="saving" @click="formVisible = false">取消</el-button>
+          <el-button type="primary" :disabled="!!departmentError || departmentLoading" :loading="saving" @click="saveRoom">保存</el-button>
         </div>
       </template>
     </el-dialog>
 
-    <el-drawer v-model="openingVisible" :title="`开放时间 · ${openingRoom?.roomName || ''}`" size="480px">
-      <div class="opening-editor">
-        <el-table :data="openingSlots" size="small">
-          <el-table-column label="星期" width="80">
-            <template #default="{ row }">{{ WEEKDAYS[row.weekday - 1] }}</template>
-          </el-table-column>
-          <el-table-column label="开放时间">
-            <template #default="{ row }">
-              <el-time-select v-model="openingDraft[row.id || row._key].open" start="06:00" step="00:30" end="23:00" size="small" style="width: 96px" />
-              <span class="muted"> - </span>
-              <el-time-select v-model="openingDraft[row.id || row._key].close" start="06:00" step="00:30" end="23:59" size="small" style="width: 96px" />
-            </template>
-          </el-table-column>
-          <el-table-column width="60">
-            <template #default="{ $index }">
-              <button class="link-button danger" type="button" @click="openingSlots.splice($index, 1)">删除</button>
-            </template>
-          </el-table-column>
-        </el-table>
-
-        <div class="add-slot">
-          <el-select v-model="newSlot.weekday" size="small" style="width: 96px">
-            <el-option v-for="(day, index) in WEEKDAYS" :key="day" :label="day" :value="index + 1" />
-          </el-select>
-          <el-time-select v-model="newSlot.open" start="06:00" step="00:30" end="23:00" size="small" style="width: 96px" />
-          <span class="muted">-</span>
-          <el-time-select v-model="newSlot.close" start="06:00" step="00:30" end="23:59" size="small" style="width: 96px" />
-          <el-button size="small" @click="addSlot">添加时段</el-button>
-        </div>
-
+    <el-drawer v-model="openingVisible" :title="`开放时间 · ${openingRoom?.roomName || ''}`"
+      size="min(660px, 100%)" :before-close="closeDialog" @close="opening.reset">
+      <div v-loading="openingLoading" class="opening-editor">
+        <el-alert v-if="openingError" type="error" :title="'读取失败，无法替换配置：' + openingError" :closable="false" />
+        <template v-if="openingSlots">
+          <el-table :data="openingSlots" size="small" empty-text="整周暂无开放时段">
+            <el-table-column label="星期" width="64">
+              <template #default="{ row }">{{ WEEKDAYS[row.weekday - 1] }}</template>
+            </el-table-column>
+            <el-table-column label="开始时间" min-width="132">
+              <template #default="{ row }">
+                <el-time-picker v-model="row.openTime" value-format="HH:mm:ss" format="HH:mm:ss"
+                  :disabled="saving" :clearable="false" style="width: 100%" />
+              </template>
+            </el-table-column>
+            <el-table-column label="结束时间" min-width="132">
+              <template #default="{ row }">
+                <el-time-picker v-model="row.closeTime" value-format="HH:mm:ss" format="HH:mm:ss"
+                  :disabled="saving" :clearable="false" style="width: 100%" />
+              </template>
+            </el-table-column>
+            <el-table-column label="启用" width="62">
+              <template #default="{ row }"><el-switch v-model="row.isEnabled" :disabled="saving" /></template>
+            </el-table-column>
+            <el-table-column width="64">
+              <template #default="{ $index }">
+                <el-button link type="danger" :disabled="saving" @click="openingSlots.splice($index, 1)">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <div class="add-slot">
+            <el-select v-model="weekday" size="small" style="width: 96px" :disabled="saving">
+              <el-option v-for="(day, index) in WEEKDAYS" :key="day" :label="day" :value="index + 1" />
+            </el-select>
+            <el-button size="small" :disabled="saving" @click="addSlot">添加时段</el-button>
+            <span class="text-xs faint">保存将替换整周配置，共 {{ openingSlots.length }} 条</span>
+          </div>
+        </template>
         <div class="drawer-footer">
-          <el-button @click="openingVisible = false">关闭</el-button>
-          <el-button type="primary" :loading="savingOpening" @click="saveOpening">保存开放时间</el-button>
+          <el-button :disabled="saving" @click="openingVisible = false">关闭</el-button>
+          <el-button type="primary" :loading="saving" :disabled="!openingSlots || openingLoading" @click="saveOpening">
+            保存开放时间
+          </el-button>
         </div>
       </div>
     </el-drawer>
@@ -141,201 +157,131 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import SurfaceCard from '@/components/SurfaceCard.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { useAuthStore } from '@/stores/auth'
-import {
-  createRoom,
-  listOpeningTimes,
-  listRooms,
-  replaceOpeningTimes,
-  updateRoom,
-  updateRoomStatus,
-} from '@/api/d-space'
+import { createRoom, listOpeningTimes, listRooms, replaceOpeningTimes, updateRoom, updateRoomStatus } from '@/api/d-space'
 import { listDepartments } from '@/api/d-rbac'
+import { hasGlobalAccess, roomPayload, slotError, slotPayload } from '../model'
+import { confirmStatus, useQuery, useSave } from '../admin'
 
 const auth = useAuthStore()
+const globalAccess = computed(() => hasGlobalAccess(auth.user?.roles))
 const WEEKDAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 const TYPE_LABELS = { CLASSROOM: '普通教室', LIBRARY_STUDY: '图书馆自习室', OTHER_STUDY: '其他自习空间' }
-
-const loading = ref(false)
-const saving = ref(false)
-const savingOpening = ref(false)
-const rooms = ref([])
-const departments = ref([])
+const { saving, save } = useSave()
+const { data: result, loading, error, run } = useQuery()
 const keyword = ref('')
 const status = ref('')
+const page = ref(1)
+const size = 20
 
+function load(next = page.value) {
+  page.value = next
+  return run(() => listRooms({
+    viewMode: 'ADMIN', page: next, size, keyword: keyword.value || undefined, status: status.value || undefined,
+  }))
+}
+
+watch([keyword, status], () => load(1))
+onMounted(() => load())
+
+function closeDialog(done) {
+  if (!saving.value) done()
+}
+
+const { data: departments, error: departmentError, loading: departmentLoading, run: fetchDepartments } = useQuery()
 const formVisible = ref(false)
 const editing = ref(null)
 const formRef = ref()
-const form = reactive({
-  roomCode: '',
-  roomName: '',
-  campus: '',
-  building: '',
-  floor: 1,
-  roomType: 'CLASSROOM',
-  capacity: 40,
-  departmentId: null,
-})
+const form = reactive({})
 const formRules = {
-  roomCode: [{ required: true, message: '请输入空间编号', trigger: 'blur' }],
-  roomName: [{ required: true, message: '请输入空间名称', trigger: 'blur' }],
-  campus: [{ required: true, message: '请输入校区', trigger: 'blur' }],
+  roomCode: [{ required: true, whitespace: true, message: '请输入空间编号', trigger: 'blur' }],
+  roomName: [{ required: true, whitespace: true, message: '请输入空间名称', trigger: 'blur' }],
+  campus: [{ required: true, whitespace: true, message: '请输入校区', trigger: 'blur' }],
   roomType: [{ required: true, message: '请选择空间类型', trigger: 'change' }],
-  capacity: [{ required: true, message: '请输入容量', trigger: 'change' }],
-}
-
-const openingVisible = ref(false)
-const openingRoom = ref(null)
-const openingSlots = ref([])
-const openingDraft = reactive({})
-const newSlot = reactive({ weekday: 1, open: '08:00', close: '22:00' })
-
-const filtered = computed(() => rooms.value.filter((room) => {
-  if (status.value && room.status !== status.value) return false
-  if (!keyword.value) return true
-  return `${room.roomCode} ${room.roomName}`.toLowerCase().includes(keyword.value.toLowerCase())
-}))
-
-async function load() {
-  loading.value = true
-  try {
-    const page = await listRooms({ size: 100, viewMode: 'ADMIN' })
-    rooms.value = page.items || []
-    if (!departments.value.length) {
-      departments.value = (await listDepartments()).items || []
-    }
-  } catch (error) {
-    ElMessage.error(error.message || '空间列表加载失败')
-  } finally {
-    loading.value = false
-  }
+  capacity: [{ required: true, type: 'integer', min: 1, message: '请输入正整数容量', trigger: 'change' }],
 }
 
 function openCreate() {
-  editing.value = null
-  Object.assign(form, { roomCode: '', roomName: '', campus: '', building: '', floor: 1, roomType: 'CLASSROOM', capacity: 40, departmentId: null })
-  formVisible.value = true
+  openEdit(null)
 }
 
 function openEdit(row) {
   editing.value = row
-  Object.assign(form, {
-    roomCode: row.roomCode,
-    roomName: row.roomName,
-    campus: row.campus,
-    building: row.building,
-    floor: row.floor,
-    roomType: row.roomType,
-    capacity: row.capacity,
-    departmentId: row.departmentId,
+  Object.assign(form, row ? roomPayload(row) : {
+    roomCode: '', roomName: '', campus: '', building: null, floor: 1, roomType: 'CLASSROOM', capacity: 40, departmentId: null,
   })
   formVisible.value = true
+  fetchDepartments(async () => {
+    const data = await listDepartments()
+    const items = Array.isArray(data) ? data : data.items
+    if (!Array.isArray(items)) throw new Error('院系列表格式错误')
+    return items
+  })
 }
 
-async function save() {
-  await formRef.value?.validate()
-  saving.value = true
-  try {
-    if (editing.value) await updateRoom(editing.value.id, { ...form })
-    else await createRoom({ ...form })
-    ElMessage.success(editing.value ? '空间信息已更新' : '空间登记成功')
+async function saveRoom() {
+  if (!departments.value || !(await formRef.value?.validate().catch(() => false))) return
+  const id = editing.value?.id
+  const body = roomPayload(form)
+  return save(() => id ? updateRoom(id, body) : createRoom(body), id ? '空间信息已更新' : '空间登记成功', () => {
     formVisible.value = false
-    await load()
-  } catch (error) {
-    ElMessage.error(error.message || '保存失败')
-  } finally {
-    saving.value = false
-  }
+    return load()
+  })
 }
 
-async function changeStatus(row, target) {
-  try {
-    let reason = ''
-    if (target !== 'NORMAL') {
-      const { value } = await ElMessageBox.prompt(`请填写${target === 'DISABLED' ? '停用' : '注销'}原因`, target === 'DISABLED' ? '停用空间' : '注销空间', {
-        inputPlaceholder: '原因将写入操作审计',
-        confirmButtonText: '确认',
-        cancelButtonText: '返回',
-      })
-      reason = value
-    } else {
-      await ElMessageBox.confirm('确认恢复该空间？', '恢复空间', { confirmButtonText: '确认恢复', cancelButtonText: '返回' })
-    }
-    await updateRoomStatus(row.id, { status: target, reason })
-    ElMessage.success('空间状态已更新')
-    await load()
-  } catch (error) {
-    if (error !== 'cancel') ElMessage.error(error.message || '状态更新失败')
-  }
+function changeStatus(row, target) {
+  return save(async () => {
+    const body = await confirmStatus(row.roomName, target)
+    await updateRoomStatus(row.id, body)
+  }, '空间状态已更新', () => load(status.value ? 1 : page.value))
 }
 
-async function openOpening(row) {
+const openingVisible = ref(false)
+const openingRoom = ref(null)
+const weekday = ref(1)
+const opening = useQuery()
+const { data: openingSlots, loading: openingLoading, error: openingError } = opening
+
+function openOpening(row) {
   openingRoom.value = row
+  weekday.value = 1
   openingVisible.value = true
-  try {
-    await reloadOpening(row.id)
-  } catch (error) {
-    ElMessage.error(error.message || '开放时间加载失败')
-  }
-}
-
-async function reloadOpening(roomId) {
-  const data = await listOpeningTimes(roomId)
-  openingSlots.value = (data.items || []).map((slot) => ({ ...slot, _key: `slot-${slot.id}` }))
-  for (const key of Object.keys(openingDraft)) delete openingDraft[key]
-  for (const slot of openingSlots.value) {
-    openingDraft[slot.id || slot._key] = {
-      open: slot.openTime.slice(0, 5),
-      close: slot.closeTime.slice(0, 5),
+  return opening.run(async () => {
+    const data = await listOpeningTimes(row.id, { viewMode: 'ADMIN' })
+    if (!Array.isArray(data.items) || data.items.some(slot => slot.roomId !== row.id || typeof slot.isEnabled !== 'boolean')) {
+      throw new Error('开放时间响应不完整')
     }
-  }
+    return data.items.map(slotPayload)
+  })
 }
 
 function addSlot() {
-  if (newSlot.close <= newSlot.open) {
-    ElMessage.warning('结束时间必须晚于开始时间')
-    return
-  }
-  const key = `new-${Date.now()}`
-  const slot = {
-    _key: key,
-    weekday: newSlot.weekday,
-    openTime: `${newSlot.open}:00`,
-    closeTime: `${newSlot.close}:00`,
-    isEnabled: true,
-  }
-  openingSlots.value.push(slot)
-  openingDraft[key] = { open: newSlot.open, close: newSlot.close }
+  openingSlots.value.push({ weekday: weekday.value, openTime: '08:00:00', closeTime: '22:00:00', isEnabled: true })
 }
 
-async function saveOpening() {
-  savingOpening.value = true
-  try {
-    const slots = openingSlots.value.map((slot) => ({
-      weekday: slot.weekday,
-      openTime: `${(openingDraft[slot.id || slot._key]?.open || slot.openTime.slice(0, 5))}:00`,
-      closeTime: `${(openingDraft[slot.id || slot._key]?.close || slot.closeTime.slice(0, 5))}:00`,
-      isEnabled: true,
-    }))
-    await replaceOpeningTimes(openingRoom.value.id, slots)
-    ElMessage.success('开放时间已保存，M1 新预约将使用最新配置')
+function saveOpening() {
+  if (!openingSlots.value || openingLoading.value || !openingVisible.value) return
+  const slots = openingSlots.value.map(slotPayload)
+  const problem = slotError(slots)
+  if (problem) return ElMessage.warning(problem.message)
+  const room = openingRoom.value
+  return save(async () => {
+    if (!slots.some(slot => slot.isEnabled)) {
+      const action = slots.length ? '禁用整周所有时段' : '清空整周配置'
+      await ElMessageBox.confirm(`确认对「${room.roomName}」${action}？保存后将没有开放时段。`, action, { type: 'warning' })
+    }
+    await replaceOpeningTimes(room.id, slots)
+  }, '开放时间已保存', () => {
     openingVisible.value = false
-    await load()
-  } catch (error) {
-    ElMessage.error(error.message || '开放时间保存失败')
-  } finally {
-    savingOpening.value = false
-  }
+    return load()
+  })
 }
-
-onMounted(load)
 </script>
 
 <style scoped>
