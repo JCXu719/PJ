@@ -6,7 +6,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createRenderer, createSSRApp, h, nextTick, ssrContextKey } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import ElementPlus, { ElMessage, ElMessageBox, ID_INJECTION_KEY, ZINDEX_INJECTION_KEY } from 'element-plus'
-import { batchPayload, roomPayload, slotError } from './model.js'
+import { batchPayload, presetOpeningSlots, previewBatchSeats, roomPayload, slotError, sortOpeningSlots } from './model.js'
 
 // 复用工程别名和 SFC 编译器；不监听端口，不连接真实后端。
 process.env.VITE_USE_MOCK = 'true'
@@ -495,4 +495,77 @@ test('ROOM 管理页面显示编辑、开放时间和座位登记，隐藏空间
   const globalActions = await actions('Room', room)
   assert.ok(globalActions.includes('登记自习室') && globalActions.includes('注销'))
   assert.ok((await actions('Seat', seat)).includes('注销'))
+})
+
+test('批量编号预览与开放时间快捷预设正确处理前导零、截断和已有星期', () => {
+  assert.equal(previewBatchSeats({ prefix: 'A-', start: '', count: 5 }).valid, false)
+  const short = previewBatchSeats({ prefix: 'A-', start: '001', count: 3 })
+  assert.equal(short.valid, true)
+  assert.equal(short.truncated, false)
+  assert.deepEqual(short.samples, ['A-001', 'A-002', 'A-003'])
+  const long = previewBatchSeats({ prefix: 'B-', start: '009', count: 10 })
+  assert.equal(long.valid, true)
+  assert.equal(long.truncated, true)
+  assert.deepEqual(long.samples, ['B-009', 'B-010', 'B-011', 'B-018'])
+  assert.equal(previewBatchSeats({ prefix: '', start: 'abc', count: 2 }).valid, false)
+
+  const existing = [{ weekday: 3, openTime: '09:00:00', closeTime: '12:00:00', isEnabled: true }]
+  const filled = presetOpeningSlots(existing, [1, 2, 3, 4, 5])
+  assert.equal(filled.addedCount, 4)
+  assert.deepEqual(filled.slots.map(s => s.weekday), [1, 2, 3, 4, 5])
+  assert.equal(filled.slots[2].openTime, '09:00:00')
+  assert.equal(presetOpeningSlots(filled.slots, [1, 2, 3, 4, 5]).addedCount, 0)
+  assert.deepEqual(sortOpeningSlots([
+    { weekday: 2, openTime: '14:00:00', closeTime: '18:00:00', isEnabled: true },
+    { weekday: 2, openTime: '08:00:00', closeTime: '12:00:00', isEnabled: true },
+  ]).map(s => s.openTime), ['08:00:00', '14:00:00'])
+})
+
+test('空间管理支持类型筛选、详情抽屉读取汇总及开放时间一键填充', async t => {
+  const info = t.mock.method(ElMessage, 'info', () => {})
+  const success = t.mock.method(ElMessage, 'success', () => {})
+  const view = await mount(t, 'Room')
+  await view.load(2)
+  view.roomType = 'LIBRARY_STUDY'
+  await nextTick()
+  await view.load()
+  assert.equal(view.page, 1)
+  assert.ok(view.result.items.every(r => r.roomType === 'LIBRARY_STUDY'))
+
+  const target = db.rooms[0]
+  await view.openDetail(target)
+  assert.equal(view.detailVisible, true)
+  assert.equal(view.detailData.id, target.id)
+  assert.equal(typeof view.detailData.seatSummary.totalSeats, 'number')
+  assert.ok(Array.isArray(view.detailData.openingTimes))
+
+  await view.openOpening(target)
+  view.openingSlots = [{ weekday: 1, openTime: '08:00:00', closeTime: '12:00:00', isEnabled: true }]
+  view.applyOpeningPreset([1, 2, 3, 4, 5])
+  assert.deepEqual(view.openingSlots.map(s => s.weekday), [1, 2, 3, 4, 5])
+  assert.equal(success.mock.callCount(), 1)
+  view.applyOpeningPreset([1, 2, 3, 4, 5])
+  assert.equal(info.mock.callCount(), 1)
+})
+
+test('座位管理支持按编号筛选与批量登记实时预览', async t => {
+  const view = await mount(t, 'Seat')
+  await view.loadRooms()
+  const room = db.rooms[0]
+  const sampleSeat = db.seats.find(s => s.roomId === room.id)
+  view.roomId = room.id
+  await view.loadSeats()
+  view.seatNo = ` ${sampleSeat.seatNo} `
+  await view.loadSeats()
+  assert.equal(view.page, 1)
+  assert.deepEqual(view.rows.map(s => s.seatNo), [sampleSeat.seatNo])
+
+  view.openBatch()
+  assert.equal(view.batchPreview.valid, false)
+  view.batch.prefix = 'A-'
+  view.batch.start = '001'
+  view.batch.count = 6
+  assert.equal(view.batchPreview.valid, true)
+  assert.equal(view.batchPreview.total, 6)
+  assert.deepEqual(view.batchPreview.samples, ['A-001', 'A-002', 'A-003', 'A-006'])
 })
