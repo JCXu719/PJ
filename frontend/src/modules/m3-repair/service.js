@@ -5,7 +5,15 @@ import * as real from './service.real'
 const useMock = import.meta.env.VITE_USE_MOCK !== 'false'
 const impl = useMock ? mock : real
 
-export const FAULT_TYPES = mock.FAULT_TYPES
+export const isMock = useMock
+export const FAULT_TYPES = [...mock.FAULT_TYPES, '桌椅家具']
+export const getTicket = (ticket) => useMock ? Promise.resolve(ticket) : real.getTicket(ticket.id)
+export const listAcceptanceTickets = () => useMock ? mock.listAllTickets() : real.listAcceptanceTickets()
+export const listRepairRooms = real.listRooms
+export const listRepairSeats = real.listSeats
+export const uploadAttachment = real.uploadAttachment
+export const downloadAttachment = real.downloadAttachment
+export const takeOverAcceptance = real.takeOverAcceptance
 export const workers = ref(useMock ? mock.workers : [])
 
 export async function loadWorkers() {

@@ -80,7 +80,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { fmtDateTime } from '@/utils/date'
 import { useAuthStore } from '@/stores/auth'
-import { listNotifications } from '@/api/d-notify-audit'
+import { listMyNotifications } from '@/api/d-notify-audit'
 
 const auth = useAuthStore()
 const items = ref([])
@@ -110,7 +110,7 @@ async function load() {
   if (!auth.user?.id) return
   loading.value = true
   try {
-    const page = await listNotifications({
+    const page = await listMyNotifications({
       receiverId: auth.user.id,
       size: 50,
       ...(filters.sourceModule ? { sourceModule: filters.sourceModule } : {}),

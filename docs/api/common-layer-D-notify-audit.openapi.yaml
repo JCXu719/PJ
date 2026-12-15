@@ -95,6 +95,36 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/notifications/me:
+    get:
+      operationId: listMyNotifications
+      summary: 查看本人通知
+      description: 接收人以当前登录身份为准，响应只包含本人可见的通知内容和发送状态。
+      tags: [01 通知管理]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SourceModule'
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/NotificationStatus' }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: 本人的通知记录。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageInfo'
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        $ref: '#/components/schemas/MyNotificationList'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /api/v1/notifications/{notificationId}/retry:
     post:
       operationId: retryFailedNotification
@@ -355,6 +385,21 @@ components:
           uniqueItems: true
           description: 每名接收人对应一个记录 ID，按 ID 升序。
           items: { $ref: '#/components/schemas/Id' }
+    MyNotificationList:
+      type: array
+      items:
+        type: object
+        required: [id, sourceModule, businessType, businessId, notificationType, content, status, createdAt]
+        properties:
+          id: { $ref: '#/components/schemas/Id' }
+          sourceModule: { $ref: '#/components/schemas/SourceModule' }
+          businessType: { $ref: '#/components/schemas/BusinessType' }
+          businessId: { type: string, maxLength: 64 }
+          notificationType: { type: string, maxLength: 64 }
+          content: { type: string, maxLength: 1000 }
+          status: { $ref: '#/components/schemas/NotificationStatus' }
+          createdAt: { type: string, format: date-time }
+          sentAt: { type: string, format: date-time }
     RetryReceipt:
       type: object
       required: [notificationId, retryCount]

@@ -38,6 +38,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/internal/v1/notifications", "/internal/v1/audit-logs").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/departments").permitAll()
                         .requestMatchers("/api/v1/health", "/actuator/health", "/actuator/info", "/error").permitAll()
                         .anyRequest().authenticated())

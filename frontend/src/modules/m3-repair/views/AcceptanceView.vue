@@ -111,6 +111,7 @@
             <p class="text-xs muted">{{ event.note }}</p>
           </el-timeline-item>
         </el-timeline>
+        <RepairAttachmentLinks :ticket="current" />
       </template>
     </el-drawer>
   </div>
@@ -119,6 +120,8 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { getTicket } from '../service'
+import RepairAttachmentLinks from '../RepairAttachmentLinks.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import SurfaceCard from '@/components/SurfaceCard.vue'
 import StatusTag from '@/components/StatusTag.vue'
@@ -126,7 +129,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { fmtDateTime } from '@/utils/date'
 import { useAuthStore } from '@/stores/auth'
-import { acceptTicket, listAllTickets } from '../service'
+import { acceptTicket, listAcceptanceTickets } from '../service'
 
 const auth = useAuthStore()
 const tickets = ref([])
@@ -146,15 +149,19 @@ const averageScore = computed(() => {
 async function load() {
   loading.value = true
   try {
-    tickets.value = await listAllTickets()
+    tickets.value = await listAcceptanceTickets()
   } finally {
     loading.value = false
   }
 }
 
-function openDetail(row) {
-  current.value = row
-  detailVisible.value = true
+async function openDetail(row) {
+  try {
+    current.value = await getTicket(row)
+    detailVisible.value = true
+  } catch (error) {
+    ElMessage.error(error.message)
+  }
 }
 
 async function accept(row) {

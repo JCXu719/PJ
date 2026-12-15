@@ -33,6 +33,10 @@
 
     <SurfaceCard title="审计流水" icon="audit" flush>
       <div class="filter-bar surface-body">
+        <el-date-picker v-model="filters.range" type="datetimerange" start-placeholder="起始时间"
+          end-placeholder="结束时间" @change="load" />
+        <el-input-number v-model="filters.operatorId" :min="1" :controls="false"
+          placeholder="操作人 ID" @change="load" />
         <el-input v-model="filters.businessId" placeholder="业务编号，如 RES-2026..." clearable @keyup.enter="load" />
         <el-select v-model="filters.sourceModule" placeholder="全部来源模块" clearable @change="load">
           <el-option label="M1 自习座位" value="M1" />
@@ -94,7 +98,7 @@ const items = ref([])
 const total = ref(0)
 const loading = ref(false)
 const userMap = ref({})
-const filters = reactive({ businessId: '', sourceModule: '', result: '' })
+const filters = reactive({ businessId: '', sourceModule: '', result: '', range: null, operatorId: null })
 
 const modules = { M1: 'M1 自习座位', M2: 'M2 整教室', M3: 'M3 物业报修', D: 'D 公共层' }
 
@@ -116,6 +120,8 @@ async function load() {
   try {
     const page = await listAuditLogs({
       size: 50,
+      ...(filters.range ? { createdFrom: filters.range[0].toISOString(), createdTo: filters.range[1].toISOString() } : {}),
+      ...(filters.operatorId ? { operatorId: filters.operatorId } : {}),
       ...(filters.businessId ? { businessId: filters.businessId } : {}),
       ...(filters.sourceModule ? { sourceModule: filters.sourceModule } : {}),
       ...(filters.result ? { result: filters.result } : {}),

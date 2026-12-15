@@ -110,6 +110,7 @@
           <div><dt>工单编号</dt><dd>{{ current.code }}</dd></div>
           <div><dt>状态</dt><dd><StatusTag :status="current.status" /></dd></div>
           <div><dt>报修人</dt><dd>{{ current.reporterName }}</dd></div>
+          <div v-if="current.contact"><dt>联系方式</dt><dd>{{ current.contact }}</dd></div>
           <div><dt>空间</dt><dd>{{ current.roomName }}</dd></div>
           <div><dt>具体位置</dt><dd>{{ current.location }}</dd></div>
           <div><dt>维修人员</dt><dd>{{ current.workerName || '待分配' }}</dd></div>
@@ -124,6 +125,9 @@
             <p class="text-xs muted">{{ event.note }}</p>
           </el-timeline-item>
         </el-timeline>
+        <RepairAttachmentLinks :ticket="current" />
+        <el-button v-if="!isMock && current.status === 'PENDING_ACCEPTANCE' && current.acceptorId !== auth.user?.id"
+          @click="takeOver(current)">接管验收</el-button>
       </template>
     </el-drawer>
   </div>
@@ -131,7 +135,10 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { getTicket, isMock, takeOverAcceptance } from '../service'
+import RepairAttachmentLinks from '../RepairAttachmentLinks.vue'
+import { useAuthStore } from '@/stores/auth'
 import PageHeader from '@/components/PageHeader.vue'
 import SurfaceCard from '@/components/SurfaceCard.vue'
 import StatusTag from '@/components/StatusTag.vue'
@@ -139,8 +146,9 @@ import AppIcon from '@/components/AppIcon.vue'
 import { fmtDateTime } from '@/utils/date'
 import { assignTicket, listAllTickets, loadWorkers, workers } from '../service'
 
+const auth = useAuthStore()
 const ASSIGNABLE = ['PENDING_ASSIGN', 'PENDING_REPAIR', 'REPAIRING']
-const OPEN_STATUSES = ['PENDING_ASSIGN', 'PENDING_REPAIR', 'REPAIRING', 'PENDING_ACCEPTANCE']
+const OPEN_STATUSES = ['PENDING_ASSIGN', 'PENDING_REPAIR', 'STARTING', 'REPAIRING', 'PENDING_ACCEPTANCE']
 
 const tickets = ref([])
 const loading = ref(false)
@@ -192,9 +200,26 @@ async function submitAssign() {
   }
 }
 
-function openDetail(row) {
-  current.value = row
-  detailVisible.value = true
+async function takeOver(row) {
+  try {
+    const { value } = await ElMessageBox.prompt('请填写接管验收的原因', '接管验收', {
+      inputValidator: (reason) => Boolean(reason?.trim()) || '请填写接管原因',
+    })
+    await takeOverAcceptance(row.id, auth.user.id, value.trim())
+    await openDetail(row)
+    ElMessage.success('已接管，可在完工验收中处理')
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(error.message)
+  }
+}
+
+async function openDetail(row) {
+  try {
+    current.value = await getTicket(row)
+    detailVisible.value = true
+  } catch (error) {
+    ElMessage.error(error.message)
+  }
 }
 
 onMounted(() => {
