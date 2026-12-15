@@ -13,6 +13,11 @@
         <el-input v-model="keyword" maxlength="100" placeholder="空间编号或名称" clearable>
           <template #prefix><AppIcon name="search" size="sm" /></template>
         </el-input>
+        <el-select v-model="roomType" placeholder="全部类型" clearable>
+          <el-option label="普通教室" value="CLASSROOM" />
+          <el-option label="图书馆自习室" value="LIBRARY_STUDY" />
+          <el-option label="其他自习空间" value="OTHER_STUDY" />
+        </el-select>
         <el-select v-model="status" placeholder="全部状态" clearable>
           <el-option label="正常" value="NORMAL" />
           <el-option label="已停用" value="DISABLED" />
@@ -26,7 +31,7 @@
       <el-table v-else v-loading="loading" :data="result?.items || []" style="width: 100%">
         <el-table-column label="空间" min-width="220">
           <template #default="{ row }">
-            <strong>{{ row.roomName }}</strong>
+            <button type="button" class="room-link" @click="openDetail(row)">{{ row.roomName }}</button>
             <p class="text-xs faint mt-8">{{ row.roomCode }}</p>
           </template>
         </el-table-column>
@@ -46,16 +51,21 @@
             <p v-if="row.statusReason" class="text-xs faint mt-8">{{ row.statusReason }}</p>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="285" fixed="right">
+        <el-table-column label="操作" width="320" fixed="right">
           <template #default="{ row }">
             <div v-if="row.status !== 'RETIRED'" class="inline-actions">
               <el-button size="small" :disabled="saving" @click="openEdit(row)">编辑</el-button>
               <el-button size="small" :disabled="saving" @click="openOpening(row)">开放时间</el-button>
+              <el-button size="small" :disabled="saving" @click="goSeats(row)">座位</el-button>
               <el-button v-if="row.status === 'NORMAL'" size="small" :disabled="saving" @click="changeStatus(row, 'DISABLED')">停用</el-button>
               <el-button v-else-if="row.status === 'DISABLED'" size="small" :disabled="saving" @click="changeStatus(row, 'NORMAL')">恢复</el-button>
               <el-button v-if="globalAccess" size="small" :disabled="saving" type="danger" plain @click="changeStatus(row, 'RETIRED')">注销</el-button>
             </div>
-            <span v-else class="faint">已注销</span>
+            <div v-else class="inline-actions">
+              <el-button size="small" :disabled="saving" @click="openDetail(row)">详情</el-button>
+              <el-button size="small" :disabled="saving" @click="goSeats(row)">座位</el-button>
+              <span class="faint">已注销</span>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -142,6 +152,8 @@
               <el-option v-for="(day, index) in WEEKDAYS" :key="day" :label="day" :value="index + 1" />
             </el-select>
             <el-button size="small" :disabled="saving" @click="addSlot">添加时段</el-button>
+            <el-button size="small" plain :disabled="saving" @click="applyOpeningPreset([1, 2, 3, 4, 5])">填充工作日</el-button>
+            <el-button size="small" plain :disabled="saving" @click="applyOpeningPreset([1, 2, 3, 4, 5, 6, 7])">填充全周</el-button>
             <span class="text-xs faint">保存将替换整周配置，共 {{ openingSlots.length }} 条</span>
           </div>
         </template>
@@ -153,22 +165,90 @@
         </div>
       </div>
     </el-drawer>
+
+    <el-drawer v-model="detailVisible" :title="`空间详情 · ${detailRoom?.roomName || ''}`"
+      size="min(580px, 100%)" @close="detail.reset">
+      <div v-loading="detailLoading" class="detail-drawer">
+        <el-alert v-if="detailError" type="error" :title="'空间详情加载失败：' + detailError" :closable="false" />
+        <template v-else-if="detailData">
+          <el-descriptions :column="2" border size="small">
+            <el-descriptions-item label="空间编号">{{ detailData.roomCode }}</el-descriptions-item>
+            <el-descriptions-item label="空间类型">{{ TYPE_LABELS[detailData.roomType] || detailData.roomType }}</el-descriptions-item>
+            <el-descriptions-item label="位置" :span="2">
+              {{ [detailData.campus, detailData.building, detailData.floor == null ? '' : detailData.floor + 'F'].filter(Boolean).join(' · ') }}
+            </el-descriptions-item>
+            <el-descriptions-item label="核定容量">{{ detailData.capacity }} 人</el-descriptions-item>
+            <el-descriptions-item label="开放归属">{{ detailData.departmentName || (detailData.departmentId ? '院系 ' + detailData.departmentId : '全校统一开放') }}</el-descriptions-item>
+            <el-descriptions-item label="基础状态">
+              <StatusTag :status="detailData.status" />
+            </el-descriptions-item>
+            <el-descriptions-item label="状态说明">{{ detailData.statusReason || '—' }}</el-descriptions-item>
+          </el-descriptions>
+
+          <h4 class="detail-section-title">座位主数据汇总</h4>
+          <div v-if="detailData.seatSummary" class="summary-grid">
+            <div class="summary-item">
+              <span class="summary-label">总座位</span>
+              <strong class="summary-value">{{ detailData.seatSummary.totalSeats }}</strong>
+            </div>
+            <div class="summary-item summary-normal">
+              <span class="summary-label">正常</span>
+              <strong class="summary-value">{{ detailData.seatSummary.normalSeats }}</strong>
+            </div>
+            <div class="summary-item summary-disabled">
+              <span class="summary-label">已停用</span>
+              <strong class="summary-value">{{ detailData.seatSummary.disabledSeats }}</strong>
+            </div>
+            <div class="summary-item summary-retired">
+              <span class="summary-label">已注销</span>
+              <strong class="summary-value">{{ detailData.seatSummary.retiredSeats }}</strong>
+            </div>
+          </div>
+
+          <h4 class="detail-section-title">每周开放时段</h4>
+          <el-table :data="detailData.openingTimes || []" size="small" empty-text="暂未配置开放时段">
+            <el-table-column label="星期" width="76">
+              <template #default="{ row }">{{ WEEKDAYS[row.weekday - 1] || row.weekday }}</template>
+            </el-table-column>
+            <el-table-column label="开放时间">
+              <template #default="{ row }">{{ row.openTime }} ~ {{ row.closeTime }}</template>
+            </el-table-column>
+            <el-table-column label="状态" width="84">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.isEnabled ? 'success' : 'info'">{{ row.isEnabled ? '启用' : '禁用' }}</el-tag>
+              </template>
+            </el-table-column>
+          </el-table>
+        </template>
+        <div class="drawer-footer">
+          <el-button @click="detailVisible = false">关闭</el-button>
+          <el-button v-if="detailData && detailData.status !== 'RETIRED'" @click="openOpeningFromDetail">
+            配置开放时间
+          </el-button>
+          <el-button v-if="detailData" type="primary" @click="goSeats(detailData)">
+            前往座位管理
+          </el-button>
+        </div>
+      </div>
+    </el-drawer>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
+import { routerKey } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import SurfaceCard from '@/components/SurfaceCard.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { useAuthStore } from '@/stores/auth'
-import { createRoom, listOpeningTimes, listRooms, replaceOpeningTimes, updateRoom, updateRoomStatus } from '@/api/d-space'
+import { createRoom, getRoom, listOpeningTimes, listRooms, replaceOpeningTimes, updateRoom, updateRoomStatus } from '@/api/d-space'
 import { listDepartments } from '@/api/d-rbac'
-import { hasGlobalAccess, roomPayload, slotError, slotPayload } from '../model'
+import { hasGlobalAccess, presetOpeningSlots, roomPayload, slotError, slotPayload } from '../model'
 import { confirmStatus, useQuery, useSave } from '../admin'
 
+const router = inject(routerKey, null)
 const auth = useAuthStore()
 const globalAccess = computed(() => hasGlobalAccess(auth.user?.roles))
 const WEEKDAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
@@ -176,6 +256,7 @@ const TYPE_LABELS = { CLASSROOM: '普通教室', LIBRARY_STUDY: '图书馆自习
 const { saving, save } = useSave()
 const { data: result, loading, error, run } = useQuery()
 const keyword = ref('')
+const roomType = ref('')
 const status = ref('')
 const page = ref(1)
 const size = 20
@@ -183,12 +264,20 @@ const size = 20
 function load(next = page.value) {
   page.value = next
   return run(() => listRooms({
-    viewMode: 'ADMIN', page: next, size, keyword: keyword.value || undefined, status: status.value || undefined,
+    viewMode: 'ADMIN', page: next, size,
+    keyword: keyword.value || undefined,
+    roomType: roomType.value || undefined,
+    status: status.value || undefined,
   }))
 }
 
-watch([keyword, status], () => load(1))
+watch([keyword, roomType, status], () => load(1))
 onMounted(() => load())
+
+function goSeats(row) {
+  detailVisible.value = false
+  router?.push({ path: '/admin/room-seats', query: { roomId: String(row.id) } })
+}
 
 function closeDialog(done) {
   if (!saving.value) done()
@@ -265,6 +354,34 @@ function addSlot() {
   openingSlots.value.push({ weekday: weekday.value, openTime: '08:00:00', closeTime: '22:00:00', isEnabled: true })
 }
 
+function applyOpeningPreset(weekdays) {
+  if (!openingSlots.value) return
+  const { slots, addedCount } = presetOpeningSlots(openingSlots.value, weekdays)
+  if (!addedCount) {
+    ElMessage.info('所选星期均已配置时段，无需重复填充')
+    return
+  }
+  openingSlots.value = slots
+  ElMessage.success(`已补充 ${addedCount} 天默认开放时段（08:00-22:00）`)
+}
+
+const detailVisible = ref(false)
+const detailRoom = ref(null)
+const detail = useQuery()
+const { data: detailData, loading: detailLoading, error: detailError } = detail
+
+function openDetail(row) {
+  detailRoom.value = row
+  detailVisible.value = true
+  return detail.run(() => getRoom(row.id, { viewMode: 'ADMIN' }))
+}
+
+function openOpeningFromDetail() {
+  const row = detailData.value || detailRoom.value
+  detailVisible.value = false
+  if (row) openOpening(row)
+}
+
 function saveOpening() {
   if (!openingSlots.value || openingLoading.value || !openingVisible.value) return
   const slots = openingSlots.value.map(slotPayload)
@@ -285,6 +402,66 @@ function saveOpening() {
 </script>
 
 <style scoped>
+.room-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.room-link:hover {
+  color: var(--el-color-primary);
+  text-decoration: underline;
+}
+
+.detail-drawer {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  gap: 14px;
+}
+
+.detail-section-title {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft, #475569);
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.summary-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 10px;
+  background: var(--surface-muted, #f8fafc);
+}
+
+.summary-label {
+  font-size: 12px;
+  color: var(--ink-faint, #64748b);
+}
+
+.summary-value {
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.summary-normal .summary-value { color: var(--el-color-success); }
+.summary-disabled .summary-value { color: var(--el-color-warning); }
+.summary-retired .summary-value { color: var(--el-color-info); }
+
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -317,7 +494,67 @@ function saveOpening() {
 }
 
 @media (max-width: 640px) {
-  .form-grid {
+  .room-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.room-link:hover {
+  color: var(--el-color-primary);
+  text-decoration: underline;
+}
+
+.detail-drawer {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  gap: 14px;
+}
+
+.detail-section-title {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft, #475569);
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.summary-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 10px;
+  background: var(--surface-muted, #f8fafc);
+}
+
+.summary-label {
+  font-size: 12px;
+  color: var(--ink-faint, #64748b);
+}
+
+.summary-value {
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.summary-normal .summary-value { color: var(--el-color-success); }
+.summary-disabled .summary-value { color: var(--el-color-warning); }
+.summary-retired .summary-value { color: var(--el-color-info); }
+
+.form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
