@@ -19,21 +19,34 @@
           <el-option label="已停用" value="DISABLED" />
           <el-option label="已注销" value="RETIRED" />
         </el-select>
+        <el-input v-model="seatNo" maxlength="32" placeholder="按座位编号查找" clearable style="width: 170px">
+          <template #prefix><AppIcon name="search" size="sm" /></template>
+        </el-input>
         <el-checkbox v-model="socketOnly">仅看带插座</el-checkbox>
         <div class="filter-bar-spacer" />
         <span class="text-xs faint">{{ result ? `共 ${total} 个座位` : '' }}</span>
         <el-button :disabled="saving" :loading="roomsLoading || loading" @click="loadRooms">刷新</el-button>
       </div>
+      <el-alert v-if="room?.status === 'RETIRED'" type="info" show-icon :closable="false"
+        class="retired-banner" title="当前空间已注销，仅支持查看历史座位记录，不可新增座位" />
       <el-alert v-if="roomsError || error" type="error" :closable="false"
         :title="roomsError ? '空间列表加载失败：' + roomsError : '座位加载失败：' + error" />
       <EmptyState v-else-if="rooms && !rooms.length" text="暂无可管理空间" icon="building" />
       <el-table v-else v-loading="loading || roomsLoading" :data="rows" style="width: 100%">
         <el-table-column prop="seatNo" label="座位编号" width="120" />
         <el-table-column label="固定插座" width="110">
-          <template #default="{ row }">{{ row.hasFixedSocket ? '是' : '否' }}</template>
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.hasFixedSocket ? 'success' : 'info'" effect="light">
+              {{ row.hasFixedSocket ? '有' : '无' }}
+            </el-tag>
+          </template>
         </el-table-column>
         <el-table-column label="导轨插座" width="110">
-          <template #default="{ row }">{{ row.hasTrackSocket ? '是' : '否' }}</template>
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.hasTrackSocket ? 'primary' : 'info'" effect="light">
+              {{ row.hasTrackSocket ? '有' : '无' }}
+            </el-tag>
+          </template>
         </el-table-column>
         <el-table-column label="状态" width="110">
           <template #default="{ row }"><StatusTag :status="row.status" /></template>
@@ -70,6 +83,17 @@
         </el-form-item>
         <el-checkbox v-model="batch.hasFixedSocket">默认带固定插座</el-checkbox>
         <el-checkbox v-model="batch.hasTrackSocket" class="ml-16">默认带导轨插座</el-checkbox>
+        <div class="batch-preview" :class="{ 'batch-preview-error': !batchPreview.valid && batch.start }">
+          <template v-if="batchPreview.valid">
+            <span class="text-xs faint">即将生成 {{ batchPreview.total }} 个座位：</span>
+            <span class="preview-codes">
+              {{ batchPreview.truncated
+                ? `${batchPreview.samples.slice(0, 3).join('、')} … ${batchPreview.samples[3]}`
+                : batchPreview.samples.join('、') }}
+            </span>
+          </template>
+          <span v-else class="text-xs">{{ batchPreview.message }}</span>
+        </div>
       </el-form>
       <template #footer>
         <div class="dialog-footer">
@@ -100,7 +124,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
+import { routeLocationKey } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
 import SurfaceCard from '@/components/SurfaceCard.vue'
 import StatusTag from '@/components/StatusTag.vue'
@@ -108,9 +133,10 @@ import EmptyState from '@/components/EmptyState.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { useAuthStore } from '@/stores/auth'
 import { batchCreateSeats, createSeat, listRooms, listSeats, updateSeat, updateSeatStatus } from '@/api/d-space'
-import { batchPayload, collectPages, hasGlobalAccess, seatPayload } from '../model'
+import { batchPayload, collectPages, hasGlobalAccess, previewBatchSeats, seatPayload } from '../model'
 import { confirmStatus, useQuery, useSave } from '../admin'
 
+const route = inject(routeLocationKey, null)
 const auth = useAuthStore()
 const globalAccess = computed(() => hasGlobalAccess(auth.user?.roles))
 const { saving, save } = useSave()
@@ -120,6 +146,7 @@ const roomId = ref(null)
 const room = computed(() => rooms.value?.find(item => item.id === roomId.value))
 const canCreate = computed(() => !!room.value && room.value.status !== 'RETIRED' && !saving.value)
 const status = ref('')
+const seatNo = ref('')
 const socketOnly = ref(false)
 const page = ref(1)
 const size = 20
@@ -130,7 +157,8 @@ const rows = computed(() => {
 })
 
 function loadRooms() {
-  const selected = roomId.value
+  const queryRoomId = Number(route?.query?.roomId)
+  const selected = roomId.value ?? (Number.isInteger(queryRoomId) && queryRoomId > 0 ? queryRoomId : null)
   roomId.value = null
   reset()
   return queryRooms(async current => {
@@ -143,7 +171,11 @@ function loadRooms() {
 function loadSeats() {
   const id = roomId.value
   if (!id) return reset()
-  const params = { viewMode: 'ADMIN', status: status.value || undefined }
+  const params = {
+    viewMode: 'ADMIN',
+    status: status.value || undefined,
+    seatNo: seatNo.value.trim() || undefined,
+  }
   return querySeats(async current => {
     if (!socketOnly.value) return listSeats(id, { ...params, page: page.value, size })
     // 后端双条件为 AND，任一插座须按服务端顺序跨页筛选，再对结果分页。
@@ -158,7 +190,7 @@ function changePage(next) {
   if (!socketOnly.value) return loadSeats()
 }
 
-watch([roomId, status, socketOnly], () => {
+watch([roomId, status, seatNo, socketOnly], () => {
   page.value = 1
   loadSeats()
 }, { flush: 'sync' })
@@ -166,6 +198,7 @@ onMounted(loadRooms)
 
 const batchVisible = ref(false)
 const batch = reactive({})
+const batchPreview = computed(() => previewBatchSeats(batch))
 const editVisible = ref(false)
 const editing = ref(null)
 const editForm = reactive({})
@@ -215,3 +248,31 @@ function changeStatus(row, target) {
   })
 }
 </script>
+
+<style scoped>
+.retired-banner {
+  margin: 0 20px 12px;
+  width: auto;
+}
+
+.batch-preview {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line-strong, #cbd5e1);
+  border-radius: 8px;
+  background: var(--surface-muted, #f8fafc);
+  line-height: 1.5;
+}
+
+.batch-preview-error {
+  border-color: var(--el-color-danger-light-5);
+  background: var(--el-color-danger-light-9);
+  color: var(--el-color-danger);
+}
+
+.preview-codes {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 600;
+}
+</style>
