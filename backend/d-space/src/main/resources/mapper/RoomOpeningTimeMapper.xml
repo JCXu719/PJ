@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.d.space.mapper.RoomOpeningTimeMapper">
+
+    <sql id="columns">
+        id, room_id, weekday, open_time, close_time, is_enabled, created_at, updated_at
+    </sql>
+
+    <select id="findById" resultType="com.campus.d.space.domain.RoomOpeningTime">
+        SELECT <include refid="columns"/>
+        FROM d_room_opening_time
+        WHERE id = #{id}
+    </select>
+
+    <select id="findByRoomId" resultType="com.campus.d.space.domain.RoomOpeningTime">
+        SELECT <include refid="columns"/>
+        FROM d_room_opening_time
+        WHERE room_id = #{roomId}
+        ORDER BY weekday ASC, open_time ASC, id ASC
+    </select>
+
+    <select id="search" resultType="com.campus.d.space.domain.RoomOpeningTime">
+        SELECT <include refid="columns"/>
+        FROM d_room_opening_time
+        WHERE room_id = #{roomId}
+        <if test="weekday != null">AND weekday = #{weekday}</if>
+        <if test="enabled != null">AND is_enabled = #{enabled}</if>
+        ORDER BY weekday ASC, open_time ASC, id ASC
+    </select>
+
+    <delete id="deleteByRoomId">
+        DELETE FROM d_room_opening_time WHERE room_id = #{roomId}
+    </delete>
+
+    <insert id="insertSlots">
+        INSERT INTO d_room_opening_time (room_id, weekday, open_time, close_time, is_enabled)
+        VALUES
+        <foreach collection="slots" item="slot" separator=",">
+            (#{roomId}, #{slot.weekday}, #{slot.openTime}, #{slot.closeTime}, #{slot.isEnabled})
+        </foreach>
+    </insert>
+</mapper>

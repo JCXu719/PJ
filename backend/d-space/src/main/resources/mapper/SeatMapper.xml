@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.d.space.mapper.SeatMapper">
+
+    <sql id="columns">
+        id, room_id, seat_no, has_fixed_socket, has_track_socket,
+        status, status_reason, created_at, updated_at
+    </sql>
+
+    <select id="findById" resultType="com.campus.d.space.domain.Seat">
+        SELECT <include refid="columns"/>
+        FROM d_seat
+        WHERE id = #{id}
+    </select>
+
+    <select id="findByRoomId" resultType="com.campus.d.space.domain.Seat">
+        SELECT <include refid="columns"/>
+        FROM d_seat
+        WHERE room_id = #{roomId}
+        ORDER BY seat_no ASC, id ASC
+    </select>
+
+    <select id="summarizeByRoomId" resultType="com.campus.d.space.dto.SeatSummaryDTO">
+        SELECT COUNT(*) AS total_seats,
+               COUNT(CASE WHEN status = 'NORMAL' THEN 1 END) AS normal_seats,
+               COUNT(CASE WHEN status = 'DISABLED' THEN 1 END) AS disabled_seats,
+               COUNT(CASE WHEN status = 'RETIRED' THEN 1 END) AS retired_seats
+        FROM d_seat
+        WHERE room_id = #{roomId}
+    </select>
+
+    <sql id="conditions">
+        WHERE room_id = #{roomId}
+        <if test="query.hasFixedSocket != null">AND has_fixed_socket = #{query.hasFixedSocket}</if>
+        <if test="query.hasTrackSocket != null">AND has_track_socket = #{query.hasTrackSocket}</if>
+        <if test="query.status != null">AND status = #{query.status}</if>
+        <if test="query.seatNo != null">AND seat_no = #{query.seatNo}</if>
+    </sql>
+
+    <select id="search" resultType="com.campus.d.space.domain.Seat">
+        <bind name="offset" value="query.offset()"/>
+        SELECT <include refid="columns"/>
+        FROM d_seat
+        <include refid="conditions"/>
+        ORDER BY seat_no ASC, id ASC
+        LIMIT #{query.size} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*) FROM d_seat
+        <include refid="conditions"/>
+    </select>
+
+    <select id="findByIdForUpdate" resultType="com.campus.d.space.domain.Seat">
+        SELECT <include refid="columns"/>
+        FROM d_seat WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <select id="findByNumbers" resultType="com.campus.d.space.domain.Seat">
+        SELECT <include refid="columns"/>
+        FROM d_seat
+        WHERE room_id = #{roomId} AND seat_no IN
+        <foreach collection="numbers" item="number" open="(" separator="," close=")">
+            #{number}
+        </foreach>
+    </select>
+
+    <insert id="insertSeats">
+        INSERT INTO d_seat (room_id, seat_no, has_fixed_socket, has_track_socket)
+        VALUES
+        <foreach collection="items" item="item" separator=",">
+            (#{roomId}, #{item.seatNo}, #{item.hasFixedSocket}, #{item.hasTrackSocket})
+        </foreach>
+    </insert>
+
+    <update id="update">
+        UPDATE d_seat
+        SET seat_no = #{item.seatNo}, has_fixed_socket = #{item.hasFixedSocket},
+            has_track_socket = #{item.hasTrackSocket}
+        WHERE id = #{id} AND room_id = #{roomId} AND status != 'RETIRED'
+    </update>
+
+    <update id="updateStatus">
+        UPDATE d_seat
+        SET status = #{status}, status_reason = #{reason,jdbcType=VARCHAR}
+        WHERE id = #{id} AND room_id = #{roomId} AND status = #{before} AND status != 'RETIRED'
+    </update>
+</mapper>

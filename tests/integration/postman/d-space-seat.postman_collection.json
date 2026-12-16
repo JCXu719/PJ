@@ -1,0 +1,2715 @@
+{
+  "info": {
+    "_postman_id": "d-space-seat-v100-collection",
+    "name": "校园资源服务平台 - 公共层D-空间与座位主数据（D-S-001~D-S-010）",
+    "description": "M1 组（王崧宇、赖品亨）空间与座位主数据 API 集成测试集合，与 docs/api/common-layer-D-space-seat.openapi.yaml（f0e3267）及 backend/d-space（b1260e7）实际实现对齐。覆盖 15 个接口共 42 条用例（成功、参数校验、未认证/越权、viewMode 视角隔离、资源不存在、业务冲突及内部快照）。\n注意：在公共审计（SpaceAuditPort / D-A-001）与 M1 预约联动（SpaceReservationPort / D-S-007/008）接入前，写操作接口按规范返回 503 AUDIT_UNAVAILABLE / M1_UNAVAILABLE；内部快照接口待 X-Internal-Token 统一鉴权方案确定后开放 Controller。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080/api/v1"
+    },
+    {
+      "key": "internalBaseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "mockBaseUrl",
+      "value": "https://m1.apifoxmock.com/m1/9104091-8923203-9011498"
+    },
+    {
+      "key": "adminToken",
+      "value": "replace-with-operation-or-super-admin-jwt"
+    },
+    {
+      "key": "classroomAdminToken",
+      "value": "replace-with-classroom-admin-jwt"
+    },
+    {
+      "key": "studentToken",
+      "value": "replace-with-student-jwt"
+    },
+    {
+      "key": "internalServiceToken",
+      "value": "replace-with-internal-service-token"
+    },
+    {
+      "key": "roomId",
+      "value": "101"
+    },
+    {
+      "key": "otherDeptRoomId",
+      "value": "102"
+    },
+    {
+      "key": "retiredRoomId",
+      "value": "199"
+    },
+    {
+      "key": "activeReservationRoomId",
+      "value": "103"
+    },
+    {
+      "key": "seatId",
+      "value": "1001"
+    },
+    {
+      "key": "retiredSeatId",
+      "value": "1099"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 空间与自习室管理（D-S-001/002/005/007/008/009）",
+      "item": [
+        {
+          "name": "TC-DS-ROOMCREATE-001 [201 成功] 登记全校开放普通教室",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roomCode\": \"HD-J1-A101\",\n  \"roomName\": \"第一教学楼 A101\",\n  \"campus\": \"邯郸校区\",\n  \"building\": \"第一教学楼\",\n  \"floor\": 1,\n  \"roomType\": \"CLASSROOM\",\n  \"departmentId\": null,\n  \"capacity\": 60\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('响应体应为合法 JSON 对象', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "});",
+                  "pm.test('返回新建空间 ID、状态 NORMAL 及容量 60', function () {",
+                  "    pm.expect(body.id).to.be.a('number');",
+                  "    pm.expect(body.status).to.eql('NORMAL');",
+                  "    pm.expect(body.capacity).to.eql(60);",
+                  "    pm.collectionVariables.set('roomId', String(body.id));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-ROOMCREATE-002 [409 冲突] 空间编号 roomCode 重复登记",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roomCode\": \"HD-J1-A101\",\n  \"roomName\": \"重复编号教室\",\n  \"campus\": \"邯郸校区\",\n  \"roomType\": \"CLASSROOM\",\n  \"capacity\": 40\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 409', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('ROOM_CODE_DUPLICATE');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-ROOMCREATE-003 [400 参数错误] 空间容量 capacity <= 0",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roomCode\": \"HD-J1-A109\",\n  \"roomName\": \"非法容量教室\",\n  \"campus\": \"邯郸校区\",\n  \"roomType\": \"CLASSROOM\",\n  \"capacity\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('VALIDATION_ERROR');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});",
+                  "pm.test('400 参数校验错误应返回非空 fieldErrors 列表', function () {",
+                  "    pm.expect(body.fieldErrors).to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(body.fieldErrors[0]).to.have.property('field');",
+                  "    pm.expect(body.fieldErrors[0]).to.have.property('message');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-ROOMCREATE-004 [401 未认证] 无 Token 登记空间被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roomCode\": \"HD-J1-A110\",\n  \"roomName\": \"未认证请求\",\n  \"campus\": \"邯郸校区\",\n  \"roomType\": \"CLASSROOM\",\n  \"capacity\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 401', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('AUTH_TOKEN_MISSING');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-ROOMCREATE-005 [403 越权] 学生越权登记空间被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roomCode\": \"HD-J1-A111\",\n  \"roomName\": \"学生越权测试\",\n  \"campus\": \"邯郸校区\",\n  \"roomType\": \"CLASSROOM\",\n  \"capacity\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('AUTH_FORBIDDEN');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-ROOMLIST-001 [200 成功] 条件分页查询空间列表",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms?campus=邯郸校区&building=第一教学楼&page=1&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms"
+              ],
+              "query": [
+                {
+                  "key": "campus",
+                  "value": "邯郸校区"
+                },
+                {
+                  "key": "building",
+                  "value": "第一教学楼"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('响应体应为合法 JSON 对象', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "});",
+                  "pm.test('分页结构对齐 D-RBAC: items / page / size / total', function () {",
+                  "    pm.expect(body.items).to.be.an('array');",
+                  "    pm.expect(body.page).to.be.a('number');",
+                  "    pm.expect(body.size).to.be.a('number');",
+                  "    pm.expect(body.total).to.be.a('number');",
+                  "    if (body.items.length > 0) {",
+                  "        pm.expect(body.items[0]).to.have.property('capacity');",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-ROOMLIST-002 [400 参数错误] 分页 size 超出 1~100 范围",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms?page=1&size=200",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "size",
+                  "value": "200"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('VALIDATION_ERROR');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});",
+                  "pm.test('400 参数校验错误应返回非空 fieldErrors 列表', function () {",
+                  "    pm.expect(body.fieldErrors).to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(body.fieldErrors[0]).to.have.property('field');",
+                  "    pm.expect(body.fieldErrors[0]).to.have.property('message');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-ROOMLIST-003 [200 成功] 管理员以 viewMode=ADMIN 分页查询全校空间",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms?viewMode=ADMIN&page=1&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms"
+              ],
+              "query": [
+                {
+                  "key": "viewMode",
+                  "value": "ADMIN"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "对应 D-S-001/005/009：运营/超级管理员使用 viewMode=ADMIN 按授权范围分页查询全部状态空间。"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('返回统一分页结构 items / page / size / total', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.items).to.be.an('array');",
+                  "    pm.expect(body.page).to.eql(1);",
+                  "    pm.expect(body.size).to.eql(20);",
+                  "    pm.expect(body.total).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-ROOMLIST-004 [403 越权] 学生使用 viewMode=ADMIN 查询空间被拒绝",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms?viewMode=ADMIN&page=1&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms"
+              ],
+              "query": [
+                {
+                  "key": "viewMode",
+                  "value": "ADMIN"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "对应 D-S-005/009：非管理员角色请求 viewMode=ADMIN 必须返回 403 AUTH_FORBIDDEN。"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('AUTH_FORBIDDEN');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-ROOMDETAIL-001 [200 成功] 查询单个空间详情（含容量、开放时间与座位汇总）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{roomId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{roomId}}"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('响应体应为合法 JSON 对象', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "});",
+                  "pm.test('详情含 capacity、openingTimes 与 seatSummary', function () {",
+                  "    pm.expect(body.capacity).to.be.above(0);",
+                  "    pm.expect(body.openingTimes).to.be.an('array');",
+                  "    pm.expect(body.seatSummary).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-ROOMDETAIL-002 [403 越权] 学生越权查看其他院系专属空间详情",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{otherDeptRoomId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{otherDeptRoomId}}"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('AUTH_FORBIDDEN');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-ROOMDETAIL-003 [404 不存在] 查询不存在的空间 ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/99999999?viewMode=ADMIN",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "99999999"
+              ],
+              "query": [
+                {
+                  "key": "viewMode",
+                  "value": "ADMIN"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 404', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('ROOM_NOT_FOUND');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-ROOMUPD-001 [200 成功] 修改空间名称与容量（保持主键 id 不变）",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{roomId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{roomId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roomCode\": \"HD-J1-A101\",\n  \"roomName\": \"第一教学楼 A101（智慧教室）\",\n  \"campus\": \"邯郸校区\",\n  \"building\": \"第一教学楼\",\n  \"floor\": 1,\n  \"roomType\": \"CLASSROOM\",\n  \"departmentId\": null,\n  \"capacity\": 64\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('响应体应为合法 JSON 对象', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "});",
+                  "pm.test('容量已更新且空间 ID 不变', function () {",
+                  "    pm.expect(body.capacity).to.eql(64);",
+                  "    pm.expect(String(body.id)).to.eql(pm.collectionVariables.get('roomId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-ROOMUPD-002 [409 冲突] 修改已注销空间被拒绝",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{retiredRoomId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{retiredRoomId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roomCode\": \"HD-OLD-001\",\n  \"roomName\": \"尝试修改已注销教室\",\n  \"campus\": \"邯郸校区\",\n  \"roomType\": \"CLASSROOM\",\n  \"capacity\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 409', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('ROOM_RETIRED');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-ROOMSTATUS-001 [400 参数错误] 停用空间未填 reason 被拒绝",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{roomId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{roomId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DISABLED\",\n  \"reason\": \"   \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('VALIDATION_ERROR');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});",
+                  "pm.test('400 参数校验错误应返回非空 fieldErrors 列表', function () {",
+                  "    pm.expect(body.fieldErrors).to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(body.fieldErrors[0]).to.have.property('field');",
+                  "    pm.expect(body.fieldErrors[0]).to.have.property('message');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-ROOMSTATUS-002 [200 成功] 停用空间并记录原因",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{roomId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{roomId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DISABLED\",\n  \"reason\": \"照明线路检修，临时停用\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('响应体应为合法 JSON 对象', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "});",
+                  "pm.test('状态更新为 DISABLED 且保留停用原因', function () {",
+                  "    pm.expect(body.status).to.eql('DISABLED');",
+                  "    pm.expect(body.statusReason).to.eql('照明线路检修，临时停用');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-ROOMSTATUS-003 [200 成功] 恢复空间为 NORMAL 并清空 statusReason",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{roomId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{roomId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"NORMAL\",\n  \"reason\": \"检修完成恢复开放\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('响应体应为合法 JSON 对象', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "});",
+                  "pm.test('恢复后状态为 NORMAL 且 statusReason 为 null', function () {",
+                  "    pm.expect(body.status).to.eql('NORMAL');",
+                  "    pm.expect(body.statusReason).to.eql(null);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-ROOMSTATUS-004 [409 冲突] 存在未结束预约阻止注销空间",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{activeReservationRoomId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{activeReservationRoomId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"RETIRED\",\n  \"reason\": \"尝试注销仍有在途预约的教室\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 409', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('ROOM_HAS_ACTIVE_RESERVATIONS');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-ROOMSTATUS-005 [409 冲突] 已注销空间禁止恢复为 NORMAL",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{retiredRoomId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{retiredRoomId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"NORMAL\",\n  \"reason\": \"尝试恢复已注销教室\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 409', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('ROOM_RETIRED');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 座位管理（D-S-003/006/007/008/009）",
+      "item": [
+        {
+          "name": "TC-DS-SEATCREATE-001 [201 成功] 登记带双插座的单个座位 001",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{roomId}}/seats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{roomId}}",
+                "seats"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"seatNo\": \"001\",\n  \"hasFixedSocket\": true,\n  \"hasTrackSocket\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('响应体应为合法 JSON 对象', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "});",
+                  "pm.test('座位创建成功且保留双插座标记', function () {",
+                  "    pm.expect(body.seatNo).to.eql('001');",
+                  "    pm.expect(body.hasFixedSocket).to.eql(true);",
+                  "    pm.expect(body.hasTrackSocket).to.eql(true);",
+                  "    pm.collectionVariables.set('seatId', String(body.id));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-SEATCREATE-002 [409 冲突] 同教室登记重复座位号 001",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{roomId}}/seats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{roomId}}",
+                "seats"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"seatNo\": \"001\",\n  \"hasFixedSocket\": false,\n  \"hasTrackSocket\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 409', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('SEAT_NO_DUPLICATE');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-SEATCREATE-003 [409 冲突] 向已注销空间新增座位被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{retiredRoomId}}/seats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{retiredRoomId}}",
+                "seats"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"seatNo\": \"001\",\n  \"hasFixedSocket\": false,\n  \"hasTrackSocket\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 409', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('ROOM_RETIRED');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-SEATCREATE-004 [400 参数错误] 座位编号为空白字符",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{roomId}}/seats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{roomId}}",
+                "seats"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"seatNo\": \"   \",\n  \"hasFixedSocket\": false,\n  \"hasTrackSocket\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('VALIDATION_ERROR');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});",
+                  "pm.test('400 参数校验错误应返回非空 fieldErrors 列表', function () {",
+                  "    pm.expect(body.fieldErrors).to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(body.fieldErrors[0]).to.have.property('field');",
+                  "    pm.expect(body.fieldErrors[0]).to.have.property('message');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-SEATBATCH-001 [201 成功] 批量登记座位 002、003",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{roomId}}/seats/batch",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{roomId}}",
+                "seats",
+                "batch"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"seats\": [\n    {\n      \"seatNo\": \"002\",\n      \"hasFixedSocket\": true,\n      \"hasTrackSocket\": false\n    },\n    {\n      \"seatNo\": \"003\",\n      \"hasFixedSocket\": false,\n      \"hasTrackSocket\": true\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('响应体应为合法 JSON 对象', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "});",
+                  "pm.test('返回 items 含 2 个新建座位', function () {",
+                  "    pm.expect(body.items).to.be.an('array').with.lengthOf(2);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-SEATBATCH-002 [409 冲突] 批量登记含重复座位号整批回滚",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{roomId}}/seats/batch",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{roomId}}",
+                "seats",
+                "batch"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"seats\": [\n    {\n      \"seatNo\": \"010\",\n      \"hasFixedSocket\": false,\n      \"hasTrackSocket\": false\n    },\n    {\n      \"seatNo\": \"001\",\n      \"hasFixedSocket\": false,\n      \"hasTrackSocket\": false\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 409', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('SEAT_NO_DUPLICATE');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-SEATLIST-001 [200 成功] 按固定插座筛选空间下座位列表",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{roomId}}/seats?hasFixedSocket=true&status=NORMAL&page=1&size=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{roomId}}",
+                "seats"
+              ],
+              "query": [
+                {
+                  "key": "hasFixedSocket",
+                  "value": "true"
+                },
+                {
+                  "key": "status",
+                  "value": "NORMAL"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "size",
+                  "value": "50"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('响应体应为合法 JSON 对象', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "});",
+                  "pm.test('返回 roomStatus、分页字段及带固定插座的 items', function () {",
+                  "    pm.expect(body.page).to.be.a('number');",
+                  "    pm.expect(body.total).to.be.a('number');",
+                  "    pm.expect(body.items).to.be.an('array');",
+                  "    pm.expect(body.size).to.be.a('number');",
+                  "    body.items.forEach(s => pm.expect(s.hasFixedSocket).to.eql(true));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-SEATDETAIL-001 [200 成功] 查询单个座位详情（含所属空间状态）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/seats/{{seatId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seats",
+                "{{seatId}}"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('响应体应为合法 JSON 对象', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "});",
+                  "pm.test('详情含 roomCode 与 roomStatus', function () {",
+                  "    pm.expect(body.roomCode).to.be.a('string');",
+                  "    pm.expect(body.roomStatus).to.be.oneOf(['NORMAL', 'DISABLED', 'RETIRED']);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-SEATUPD-001 [200 成功] 修改座位插座标记（不改所属空间）",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/seats/{{seatId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seats",
+                "{{seatId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"seatNo\": \"001\",\n  \"hasFixedSocket\": true,\n  \"hasTrackSocket\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('响应体应为合法 JSON 对象', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "});",
+                  "pm.test('移动导轨插座标记更新为 false', function () {",
+                  "    pm.expect(body.hasTrackSocket).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-SEATUPD-002 [403 越权] 学生越权修改座位属性被拒绝",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/seats/{{seatId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seats",
+                "{{seatId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"seatNo\": \"001\",\n  \"hasFixedSocket\": false,\n  \"hasTrackSocket\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('AUTH_FORBIDDEN');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-SEATUPD-003 [409 冲突] 已注销座位禁止再修改",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/seats/{{retiredSeatId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seats",
+                "{{retiredSeatId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"seatNo\": \"999\",\n  \"hasFixedSocket\": false,\n  \"hasTrackSocket\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 409', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('SEAT_RETIRED');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-SEATSTATUS-001 [400 参数错误] 停用座位未填 reason 被拒绝",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/seats/{{seatId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seats",
+                "{{seatId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DISABLED\",\n  \"reason\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('VALIDATION_ERROR');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});",
+                  "pm.test('400 参数校验错误应返回非空 fieldErrors 列表', function () {",
+                  "    pm.expect(body.fieldErrors).to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(body.fieldErrors[0]).to.have.property('field');",
+                  "    pm.expect(body.fieldErrors[0]).to.have.property('message');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-SEATSTATUS-002 [200 成功] 单独停用座位（不影响同教室其他座位）",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/seats/{{seatId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seats",
+                "{{seatId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DISABLED\",\n  \"reason\": \"椅背损坏待修\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('响应体应为合法 JSON 对象', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "});",
+                  "pm.test('座位状态变更为 DISABLED', function () {",
+                  "    pm.expect(body.status).to.eql('DISABLED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 开放时间配置（D-S-004/009）",
+      "item": [
+        {
+          "name": "TC-DS-OPENING-001 [200 成功] 配置单日多时段开放时间",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{roomId}}/opening-times",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{roomId}}",
+                "opening-times"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slots\": [\n    {\n      \"weekday\": 1,\n      \"openTime\": \"08:00:00\",\n      \"closeTime\": \"12:00:00\",\n      \"isEnabled\": true\n    },\n    {\n      \"weekday\": 1,\n      \"openTime\": \"14:00:00\",\n      \"closeTime\": \"22:00:00\",\n      \"isEnabled\": true\n    },\n    {\n      \"weekday\": 2,\n      \"openTime\": \"08:00:00\",\n      \"closeTime\": \"22:00:00\",\n      \"isEnabled\": true\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('响应体应为合法 JSON 对象', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "});",
+                  "pm.test('保存成功并返回 3 条开放时段', function () {",
+                  "    pm.expect(body.items).to.be.an('array').with.lengthOf(3);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-OPENING-002 [200 成功] 按星期查询空间有效开放时段",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{roomId}}/opening-times?weekday=1&isEnabled=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{roomId}}",
+                "opening-times"
+              ],
+              "query": [
+                {
+                  "key": "weekday",
+                  "value": "1"
+                },
+                {
+                  "key": "isEnabled",
+                  "value": "true"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('响应体应为合法 JSON 对象', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "});",
+                  "pm.test('返回周一 2 条有效时段且升序排列', function () {",
+                  "    pm.expect(body.items).to.be.an('array').with.lengthOf(2);",
+                  "    pm.expect(body.items[0].openTime).to.eql('08:00:00');",
+                  "    pm.expect(body.items[1].openTime).to.eql('14:00:00');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-OPENING-003 [400 参数错误] 结束时间早于开始时间",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{roomId}}/opening-times",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{roomId}}",
+                "opening-times"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slots\": [\n    {\n      \"weekday\": 1,\n      \"openTime\": \"14:00:00\",\n      \"closeTime\": \"12:00:00\",\n      \"isEnabled\": true\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('OPENING_TIME_INVALID_RANGE');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});",
+                  "pm.test('400 参数校验错误应返回非空 fieldErrors 列表', function () {",
+                  "    pm.expect(body.fieldErrors).to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(body.fieldErrors[0]).to.have.property('field');",
+                  "    pm.expect(body.fieldErrors[0]).to.have.property('message');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-OPENING-004 [400 参数错误] 星期值越界（weekday=8）",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{roomId}}/opening-times",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{roomId}}",
+                "opening-times"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slots\": [\n    {\n      \"weekday\": 8,\n      \"openTime\": \"08:00:00\",\n      \"closeTime\": \"12:00:00\",\n      \"isEnabled\": true\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('VALIDATION_ERROR');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});",
+                  "pm.test('400 参数校验错误应返回非空 fieldErrors 列表', function () {",
+                  "    pm.expect(body.fieldErrors).to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(body.fieldErrors[0]).to.have.property('field');",
+                  "    pm.expect(body.fieldErrors[0]).to.have.property('message');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-OPENING-005 [409 冲突] 同星期启用开放时段重叠",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{roomId}}/opening-times",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{roomId}}",
+                "opening-times"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slots\": [\n    {\n      \"weekday\": 1,\n      \"openTime\": \"08:00:00\",\n      \"closeTime\": \"12:00:00\",\n      \"isEnabled\": true\n    },\n    {\n      \"weekday\": 1,\n      \"openTime\": \"11:00:00\",\n      \"closeTime\": \"15:00:00\",\n      \"isEnabled\": true\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 409', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('OPENING_TIME_OVERLAP');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-OPENING-006 [403 越权] 学生越权修改开放时间",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{roomId}}/opening-times",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{roomId}}",
+                "opening-times"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slots\": [\n    {\n      \"weekday\": 1,\n      \"openTime\": \"08:00:00\",\n      \"closeTime\": \"22:00:00\",\n      \"isEnabled\": true\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('AUTH_FORBIDDEN');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 跨模块内部查询快照（M1 / M2 / M3 集成）",
+      "item": [
+        {
+          "name": "TC-DS-INTERNAL-001 [200 成功] 内部查询空间主数据快照",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Internal-Token",
+                "value": "{{internalServiceToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{internalBaseUrl}}/internal/v1/rooms/{{roomId}}/snapshot",
+              "host": [
+                "{{internalBaseUrl}}"
+              ],
+              "path": [
+                "internal",
+                "v1",
+                "rooms",
+                "{{roomId}}",
+                "snapshot"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('响应体应为合法 JSON 对象', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "});",
+                  "pm.test('快照含 capacity、status 与 openingTimes', function () {",
+                  "    pm.expect(body.capacity).to.be.above(0);",
+                  "    pm.expect(body.status).to.be.oneOf(['NORMAL', 'DISABLED', 'RETIRED']);",
+                  "    pm.expect(body.openingTimes).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-INTERNAL-002 [200 成功] 内部查询座位及所属空间快照",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Internal-Token",
+                "value": "{{internalServiceToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{internalBaseUrl}}/internal/v1/seats/{{seatId}}/snapshot",
+              "host": [
+                "{{internalBaseUrl}}"
+              ],
+              "path": [
+                "internal",
+                "v1",
+                "seats",
+                "{{seatId}}",
+                "snapshot"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('响应体应为合法 JSON 对象', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "});",
+                  "pm.test('快照含 roomId、roomStatus 及双插座属性', function () {",
+                  "    pm.expect(body.roomId).to.be.a('number');",
+                  "    pm.expect(body.roomStatus).to.be.oneOf(['NORMAL', 'DISABLED', 'RETIRED']);",
+                  "    pm.expect(body).to.have.property('hasFixedSocket');",
+                  "    pm.expect(body).to.have.property('hasTrackSocket');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-INTERNAL-003 [401 鉴权失败] 缺少 X-Internal-Token 调用内部接口",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{internalBaseUrl}}/internal/v1/rooms/{{roomId}}/snapshot",
+              "host": [
+                "{{internalBaseUrl}}"
+              ],
+              "path": [
+                "internal",
+                "v1",
+                "rooms",
+                "{{roomId}}",
+                "snapshot"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 401', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('INTERNAL_AUTH_FAILED');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-DS-INTERNAL-004 [404 不存在] 内部查询不存在的座位快照",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Internal-Token",
+                "value": "{{internalServiceToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{internalBaseUrl}}/internal/v1/seats/99999999/snapshot",
+              "host": [
+                "{{internalBaseUrl}}"
+              ],
+              "path": [
+                "internal",
+                "v1",
+                "seats",
+                "99999999",
+                "snapshot"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 状态码应为 404', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('错误响应符合全项目统一结构 code / message / timestamp / path', function () {",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.eql('SEAT_NOT_FOUND');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('错误响应不泄露堆栈、SQL 或内部路径', function () {",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.match(/java\\.lang\\.|SQLException|SELECT |INSERT |at com\\.campus/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

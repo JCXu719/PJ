@@ -41,6 +41,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import SurfaceCard from '@/components/SurfaceCard.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import { listRooms } from '@/api/d-space'
+import { collectPages } from '@/modules/d-space/model'
 import { monthDayLabel, weekdayLabel } from '@/utils/date'
 import { getCheckinCode, refreshCheckinCode } from '@/modules/m1-seat/service'
 
@@ -78,8 +79,7 @@ async function refreshCode() {
 
 onMounted(async () => {
   try {
-    const page = await listRooms({ status: 'NORMAL', size: 100 })
-    rooms.value = page.items || []
+    rooms.value = await collectPages((page, size) => listRooms({ viewMode: 'ADMIN', status: 'NORMAL', page, size }))
     roomId.value = rooms.value[0]?.id || null
     await refreshCode()
   } catch (error) {
