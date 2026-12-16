@@ -86,6 +86,8 @@
             <p class="text-xs muted">{{ event.note }}</p>
           </el-timeline-item>
         </el-timeline>
+        <p v-if="current.contact">报修联系方式 {{ current.contact }}</p>
+        <RepairAttachmentLinks :ticket="current" />
       </template>
     </el-drawer>
 
@@ -100,6 +102,7 @@
     </el-dialog>
 
     <el-dialog v-model="completeVisible" title="提交完工" width="480px">
+      <input v-if="!isMock" type="file" multiple accept="image/png,image/jpeg,image/webp" @change="resultFiles = Array.from($event.target.files)" />
       <el-input v-model="completeResult" type="textarea" :rows="4" maxlength="200" show-word-limit placeholder="说明维修内容与测试结果，例如：更换两根 LED 灯管，通电测试正常" />
       <template #footer>
         <div class="dialog-footer">
@@ -112,8 +115,10 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { getTicket, isMock, uploadAttachment } from '../service'
+import RepairAttachmentLinks from '../RepairAttachmentLinks.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import SurfaceCard from '@/components/SurfaceCard.vue'
 import StatusTag from '@/components/StatusTag.vue'
@@ -134,6 +139,8 @@ const submitting = ref(false)
 const current = ref(null)
 const progressNote = ref('')
 const completeResult = ref('')
+const resultFiles = ref([])
+let refreshTimer
 
 const filtered = computed(() => tickets.value.filter((item) => !statusFilter.value || item.status === statusFilter.value))
 const urgentCount = computed(() => tickets.value.filter((item) => isUrgent(item)).length)
@@ -157,15 +164,19 @@ async function load() {
   }
 }
 
-function openDetail(ticket) {
-  current.value = ticket
-  detailVisible.value = true
+async function openDetail(ticket) {
+  try {
+    current.value = await getTicket(ticket)
+    detailVisible.value = true
+  } catch (error) {
+    ElMessage.error(error.message)
+  }
 }
 
 async function start(ticket) {
   try {
     await startRepair(ticket.id, auth.user.realName)
-    ElMessage.success('已开始维修，相关座位进入维修下架状态')
+    ElMessage.success(isMock ? '已开始维修' : '已申请开始维修，等待下架确认')
     await load()
   } catch (error) {
     ElMessage.error(error.message || '操作失败')
@@ -199,6 +210,7 @@ async function submitProgress() {
 function openComplete(ticket) {
   current.value = ticket
   completeResult.value = ''
+  resultFiles.value = []
   completeVisible.value = true
 }
 
@@ -209,7 +221,12 @@ async function submitComplete() {
   }
   submitting.value = true
   try {
-    await submitCompletion(current.value.id, completeResult.value.trim(), auth.user.realName)
+    if (resultFiles.value.length > 5) {
+      ElMessage.warning('完工照片最多上传 5 张')
+      return
+    }
+    const attachmentIds = await Promise.all(resultFiles.value.map((file) => uploadAttachment(file, 'RESULT')))
+    await submitCompletion(current.value.id, completeResult.value.trim(), auth.user.realName, attachmentIds)
     ElMessage.success('已提交完工，等待验收')
     completeVisible.value = false
     await load()
@@ -220,7 +237,13 @@ async function submitComplete() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  if (!isMock) refreshTimer = setInterval(() => {
+    if (!loading.value && tickets.value.some((ticket) => ticket.status === 'STARTING')) load()
+  }, 3000)
+})
+onUnmounted(() => clearInterval(refreshTimer))
 </script>
 
 <style scoped>

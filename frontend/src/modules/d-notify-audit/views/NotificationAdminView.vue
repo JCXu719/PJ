@@ -28,6 +28,8 @@
 
     <SurfaceCard title="通知记录" icon="bell" flush>
       <div class="filter-bar surface-body">
+        <el-date-picker v-model="filters.range" type="datetimerange" start-placeholder="起始时间"
+          end-placeholder="结束时间" @change="load" />
         <el-input v-model="filters.businessId" placeholder="业务编号" clearable @keyup.enter="load" />
         <el-select v-model="filters.sourceModule" placeholder="全部来源模块" clearable @change="load">
           <el-option label="M1 自习座位" value="M1" />
@@ -91,7 +93,7 @@ const items = ref([])
 const total = ref(0)
 const loading = ref(false)
 const userMap = ref({})
-const filters = reactive({ businessId: '', sourceModule: '', status: '' })
+const filters = reactive({ businessId: '', sourceModule: '', status: '', range: null, operatorId: null })
 
 const modules = { M1: 'M1 自习座位', M2: 'M2 整教室', M3: 'M3 物业报修' }
 const failedCount = computed(() => items.value.filter((item) => item.status === 'FAILED').length)
@@ -119,6 +121,8 @@ async function load() {
   try {
     const page = await listNotifications({
       size: 50,
+      ...(filters.range ? { createdFrom: filters.range[0].toISOString(), createdTo: filters.range[1].toISOString() } : {}),
+      ...(filters.operatorId ? { operatorId: filters.operatorId } : {}),
       ...(filters.businessId ? { businessId: filters.businessId } : {}),
       ...(filters.sourceModule ? { sourceModule: filters.sourceModule } : {}),
       ...(filters.status ? { status: filters.status } : {}),
@@ -130,10 +134,16 @@ async function load() {
   }
 }
 
+const pendingRetryKeys = new Map()
+
 async function retry(row) {
   try {
-    await retryNotification(row.id)
-    ElMessage.success('已重发')
+    const key = pendingRetryKeys.get(row.id) || Array.from(crypto.getRandomValues(new Uint8Array(16)),
+      (n) => n.toString(16).padStart(2, '0')).join('')
+    pendingRetryKeys.set(row.id, key)
+    await retryNotification(row.id, key)
+    pendingRetryKeys.delete(row.id)
+    ElMessage.success('已受理重发')
     await load()
   } catch (error) {
     ElMessage.error(error.message || '重发失败')

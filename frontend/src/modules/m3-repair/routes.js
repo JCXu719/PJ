@@ -53,7 +53,7 @@ export default [
       icon: 'check',
       navOrder: 50,
       groupOrder: 3,
-      roles: ['OPERATION_ADMIN', 'CLASSROOM_ADMIN', 'SUPER_ADMIN'],
+      roles: ['STUDENT', 'TEACHER', 'OPERATION_ADMIN', 'SUPER_ADMIN'],
     },
   },
 ]

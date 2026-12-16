@@ -4,6 +4,15 @@ server:
 spring:
   application:
     name: campus-resource-platform
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  mail:
+    properties:
+      "[mail.smtp.connectiontimeout]": 3000
+      "[mail.smtp.timeout]": 3000
+      "[mail.smtp.writetimeout]": 3000
   datasource:
     url: "${DB_URL:jdbc:mysql://localhost:3306/campus_resource?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai}"
     username: ${DB_USERNAME:campus}
@@ -17,6 +26,13 @@ security:
   jwt:
     secret: ${JWT_SECRET:campus-dev-only-jwt-secret-change-me-2026}
     expires-in-seconds: ${JWT_EXPIRES_IN:7200}
+
+app:
+  mail:
+    from: ${NOTIFY_MAIL_FROM:}
+  repair:
+    attachment-dir: ${M3_ATTACHMENT_DIR:./data/repair-attachments}
+    contact-key: ${M3_CONTACT_KEY:${security.jwt.secret}}
 
 management:
   endpoints:

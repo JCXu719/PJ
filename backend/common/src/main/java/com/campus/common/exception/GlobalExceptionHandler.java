@@ -48,7 +48,10 @@ public class GlobalExceptionHandler {
                 .body(ApiError.of("VALIDATION_ERROR", "请求参数校验失败", request.getRequestURI()));
     }
 
-    @ExceptionHandler({MissingServletRequestParameterException.class, MethodArgumentTypeMismatchException.class})
+    @ExceptionHandler({MissingServletRequestParameterException.class, MethodArgumentTypeMismatchException.class,
+            org.springframework.web.bind.MissingRequestHeaderException.class,
+            org.springframework.web.method.annotation.HandlerMethodValidationException.class,
+            org.springframework.web.multipart.MaxUploadSizeExceededException.class})
     public ResponseEntity<ApiError> handleBadParameter(Exception ex, HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ApiError.of("VALIDATION_ERROR", "请求参数校验失败", request.getRequestURI()));

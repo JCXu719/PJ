@@ -1,7 +1,27 @@
 import http from './http'
 
-// 占位接口：M3 契约尚未建立，以下路径为前后端联调的临时约定，
-// 契约确认后需在 docs/api/ 补充文档并同步调整。
+export const getRepairOrder = (id) => http.get('/repair-orders/' + id)
+export const listRepairRooms = () => http.get('/repair-rooms')
+export const listRepairSeats = (roomId) => http.get('/repair-rooms/' + roomId + '/seats')
+export const designateAcceptor = (id, payload) => http.post('/repair-orders/' + id + '/acceptor', payload)
+
+export function uploadRepairAttachment(file, stage) {
+  const payload = new FormData()
+  payload.append('file', file)
+  payload.append('stage', stage)
+  return http.post('/repair-attachments', payload)
+}
+
+export async function downloadRepairAttachment(orderId, attachment) {
+  const data = await http.get('/repair-orders/' + orderId + '/attachments/' + attachment.id, { responseType: 'blob' })
+  const url = URL.createObjectURL(data)
+  const a = document.createElement('a')
+  a.href = url
+  const extension = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[attachment.mimeType]
+  a.download = 'repair-' + attachment.id + '.' + extension
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 
 export function listRepairOrders(params = {}) {
   return http.get('/repair-orders', { params })

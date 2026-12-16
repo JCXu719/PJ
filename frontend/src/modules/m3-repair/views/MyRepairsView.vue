@@ -112,6 +112,7 @@
             <p class="text-xs muted">{{ event.note }}</p>
           </el-timeline-item>
         </el-timeline>
+        <RepairAttachmentLinks :ticket="current" />
       </template>
     </el-drawer>
 
@@ -133,6 +134,8 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { getTicket } from '../service'
+import RepairAttachmentLinks from '../RepairAttachmentLinks.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import SurfaceCard from '@/components/SurfaceCard.vue'
 import StatusTag from '@/components/StatusTag.vue'
@@ -172,9 +175,13 @@ async function load() {
   }
 }
 
-function openDetail(row) {
-  current.value = row
-  detailVisible.value = true
+async function openDetail(row) {
+  try {
+    current.value = await getTicket(row)
+    detailVisible.value = true
+  } catch (error) {
+    ElMessage.error(error.message)
+  }
 }
 
 function openEvaluate(row) {
