@@ -1,8 +1,8 @@
 # 后端总体设计
 
-- 状态：与 `backend/` 当前实现同步（2026-12-11）。
+- 状态：与 `backend/` 当前实现同步（2026-12-16）。
 - 用途：帮助人类开发者与 AI 理解后端模块边界、请求链路、认证授权和数据访问方式，安全地新增接口或实现新模块。
-- 相关文档：项目约束见根目录 `AGENTS.md`；业务需求见 `docs/requirements/`；表设计见 `docs/database-design/`；接口契约见 `docs/api/`；前端实现见 `docs/frontend/README.md`。
+- 相关文档：项目约束见根目录 `AGENTS.md`；业务需求见 `docs/requirements/`；表设计见 `docs/database-design/`；接口契约见 `docs/api/`；前端实现见 `docs/frontend/README.md`；各模块后端进展见 `docs/backend/<module>.md`（`m1-seat.md`、`m2-classroom.md`、`m3-repair.md`、`d-rbac.md`、`d-space.md`、`d-notify-audit.md`）。
 
 本文只描述总体设计，不重复需求细节和接口字段。实现以已确认的需求与 OpenAPI 契约为准；模块边界、公共层职责或部署方式变化时，必须同步更新本文和相关 ADR。
 
@@ -34,29 +34,33 @@
 - 只有 `app` 可启动，业务模块不单独起进程。
 - `common` 是共享代码库，不承载完整业务流程。
 - 模块之间不得直接访问对方数据表；跨模块调用通过公开接口或受控内部接口完成。
-- 对外接口统一 `/api/v1/...`，内部接口规划为 `/internal/v1/...`（尚未实现）。
+- 对外接口统一 `/api/v1/...`，内部接口统一 `/internal/v1/...`；当前已实现的内部接口为 D 通知与审计的内部写入接口（`/internal/v1/notifications`、`/internal/v1/audit-logs`）。
+- 模块化单体内的跨模块调用优先使用 Java 公开接口/服务（如 M3 调用 D 通知审计服务与 M1 维修限制服务）；d-space 通过本机回环 HTTP 调用 RBAC 获取身份视角。
 
 ## 2. 模块与依赖
 
 | 模块 | 职责 | 当前状态 |
 | --- | --- | --- |
 | `common` | 统一错误结构、分页响应、业务异常与全局异常处理 | 已实现 |
-| `d-rbac` | 注册登录、JWT、个人信息、用户管理、角色分配、院系查询 | 已实现并有测试 |
-| `d-space` | 自习室、座位、开放时段主数据 | 仅包结构 |
-| `d-notify-audit` | 通知发送与重试、操作审计 | 仅包结构 |
-| `m1-seat` | 座位查询、预约、签到、违约与历史 | 仅包结构 |
+| `d-rbac` | 注册登录、JWT、个人信息、用户管理、角色分配、院系查询 | 已实现并有 52 个测试 |
+| `d-space` | 自习室、座位、开放时段主数据与资源状态流转 | 已实现并有 115 个测试；写接口依赖审计/预约联动端口装配 |
+| `d-notify-audit` | 通知发送与重试、操作审计、内部写入与查询 | 已实现并有 4 个测试 |
+| `m1-seat` | 座位查询、预约、签到、违约与历史 | 仅实现供 M3 使用的 `MaintenanceConstraint` 维修限制服务，预约主流程未实现 |
 | `m2-classroom` | 教室申请、多级审批、占用与释放 | 仅包结构 |
-| `m3-repair` | 报修、派单、维修、升级、验收与评价 | 仅包结构 |
-| `app` | 启动类、安全过滤链、健康检查 | 已实现 |
+| `m3-repair` | 报修、派单、维修、升级、验收与评价 | 已实现并有 4 个测试 |
+| `app` | 启动类、安全过滤链、健康检查、定时任务与 Mapper 扫描 | 已实现 |
 
 Maven 依赖方向：
 
 ```text
 app ──► 全部业务模块 + common
-业务模块 ──► common
+m3-repair ──► common、d-rbac、d-space、d-notify-audit、m1-seat
+d-notify-audit ──► common、d-rbac
+d-space ──► common（通过本机回环 HTTP 调用 RBAC /api/v1/auth/me、/api/v1/departments）
+d-rbac、m1-seat、m2-classroom ──► common
 ```
 
-业务模块之间当前没有直接依赖；后续跨模块协作必须通过已确认的接口完成，不得通过共享表或内部类直连。
+M3 对 D 公共层的调用为模块内 Java 服务调用（共享同一应用事务），对 M1 使用维修限制服务（`com.campus.m1.MaintenanceConstraint`）；d-space 读取 d_room/d_seat 的只读接口 `RepairSpaceDirectory` 由 d-space 模块对外提供。模块之间不得通过共享表或内部类直接访问对方数据表。
 
 ## 3. 代码分层
 
@@ -100,6 +104,7 @@ HTTP 请求
 放行规则（`SecurityConfig`）：
 
 - 无需登录：`POST /api/v1/auth/register`、`POST /api/v1/auth/login`、`GET /api/v1/departments`、`/api/v1/health`、`/actuator/health`、`/actuator/info`、`/error`。
+- 内部接口：`POST /internal/v1/notifications`、`POST /internal/v1/audit-logs` 在 Security 层放行，由 `NotifyController` 校验 `X-Internal-Token`（按来源模块匹配 `D_INTERNAL_M1_TOKEN`、`D_INTERNAL_M2_TOKEN`、`D_INTERNAL_M3_TOKEN`、`D_INTERNAL_D_TOKEN`，使用常量时间比较），凭证缺失/无效返回 401，来源不匹配返回 403。
 - 其余接口一律要求登录。
 - 会话无状态，禁用 CSRF、表单登录和 HTTP Basic。
 
@@ -138,9 +143,13 @@ HTTP 请求
 
 角色编码固定为 7 个系统角色：`STUDENT`、`TEACHER`、`DEPARTMENT_APPROVER`、`CLASSROOM_ADMIN`、`OPERATION_ADMIN`、`MAINTENANCE_WORKER`、`SUPER_ADMIN`。前端目前只取首个角色决定首页和导航。
 
-## 6. 已实现接口
+## 6. 已实现接口概览
 
-全部以 `/api/v1` 为前缀；详细字段以 `docs/api/common-layer-D-rbac-auth.openapi.yaml` 为准。
+接口详细字段以 `docs/api/` 下对应契约为准，各模块完整清单见 `docs/backend/<module>.md`。
+
+### 6.1 D-RBAC（`common-layer-D-rbac-auth.openapi.yaml`）
+
+全部以 `/api/v1` 为前缀：
 
 | 方法 | 路径 | 说明 | 权限 |
 | --- | --- | --- | --- |
@@ -160,6 +169,25 @@ HTTP 请求
 | GET | `/health` | 服务健康检查 | 公开 |
 
 `/actuator/health` 由 Spring Actuator 提供，部署脚本以它判断就绪。
+
+### 6.2 D-Space（`common-layer-D-space-seat.openapi.yaml`）
+
+- 空间：`POST /api/v1/rooms`、`GET /api/v1/rooms`、`GET /api/v1/rooms/{roomId}`、`PUT /api/v1/rooms/{roomId}`、`PATCH /api/v1/rooms/{roomId}/status`。
+- 座位：`GET/POST /api/v1/rooms/{roomId}/seats`、`POST /api/v1/rooms/{roomId}/seats/batch`、`GET/PUT /api/v1/seats/{seatId}`、`PATCH /api/v1/seats/{seatId}/status`。
+- 开放时间：`GET/PUT /api/v1/rooms/{roomId}/opening-times`。
+- 待暴露：契约中的 `GET /internal/v1/rooms/{roomId}/snapshot`、`GET /internal/v1/seats/{seatId}/snapshot` 仅有 Service 方法，尚未提供 Controller。
+
+### 6.3 D-Notify/Audit（`common-layer-D-notify-audit.openapi.yaml`）
+
+- 内部写入：`POST /internal/v1/notifications`（202）、`POST /internal/v1/audit-logs`（201/200）。
+- 查询与重试：`GET /api/v1/notifications`、`GET /api/v1/notifications/me`、`GET /api/v1/audit-logs`、`POST /api/v1/notifications/{notificationId}/retry`。
+
+### 6.4 M3 物业报修（`module-M3-repair.openapi.yaml`）
+
+- 工单：`GET/POST /api/v1/repair-orders`、`GET /api/v1/repair-orders/{id}`，以及 `/assign`、`/start`、`/progress`、`/complete`、`/acceptance`、`/acceptor`、`/cancel`、`/evaluation` 状态操作。
+- 辅助：`GET /api/v1/repair-workers`、`GET /api/v1/repair-rooms`、`GET /api/v1/repair-rooms/{id}/seats`、`POST /api/v1/repair-attachments`、`GET /api/v1/repair-orders/{id}/attachments/{attachmentId}`。
+
+M1、M2 尚未提供业务接口。
 
 ## 7. 统一响应与错误
 
@@ -193,19 +221,21 @@ HTTP 请求
 | `SELF_DELETE_FORBIDDEN` / `SELF_SUPER_ADMIN_REQUIRED` | 409 | 保护当前超管账号 |
 | `DUPLICATE_ROLE_IN_REQUEST` | 400 | 重复角色授权 |
 | `USER_OLD_PASSWORD_MISMATCH` | 400 | 旧密码不正确 |
+| `IDEMPOTENCY_CONFLICT` / `INVALID_ARGUMENT` | 409 / 400 | 通知重复提交幂等冲突或参数不合法 |
+| `UNAUTHORIZED` | 401 | 内部接口服务间凭证缺失或无效 |
+| `AUDIT_UNAVAILABLE` / `M1_UNAVAILABLE` | 503 | d-space 审计或预约联动端口未就绪，变更未提交 |
+| `MAINTENANCE_CONFLICT` / `REPAIR_STATE_CONFLICT` | 409 | 维修限制版本冲突 / 报修工单状态冲突 |
 
 新增业务错误必须在对应契约中登记稳定错误码，并在 Service 中通过 `ApiException` 抛出。
 
 ## 8. 数据访问与数据库
 
-- MyBatis 3 + XML Mapper，`map-underscore-to-camel-case: true`；Mapper 接口使用 `@Mapper`，由各模块配置类 `@MapperScan` 注册。
+- 数据访问存在两种方式：`d-rbac`、`d-space` 使用 MyBatis 接口（`d-space` 含 XML Mapper）；`d-notify-audit`、`m3-repair` 使用 `NamedParameterJdbcTemplate` 编写参数化 SQL；`m1-seat` 的 `MaintenanceConstraint` 使用注解 Mapper。Mapper 由模块配置类或启动类 `@MapperScan` 注册。
 - 表名与字段使用小写 `snake_case`，关键表包含 `created_at`、`updated_at`。
-- 事务边界在 Service；当前用户删除为物理删除。
+- 事务边界在 Service；当前用户删除为物理删除；M3 的业务日志、资源同步与事件 outbox 与业务写入在同一事务内落库，由定时任务异步重试。
 - 应用**不自动执行迁移**。Flyway 由独立容器在应用启动前运行，扫描 `database/migration/` 与 `database/seed/`。
-- `V1__init_schema.sql` 已包含全库 29 张表：`sys_*` 4 张、`d_*` 5 张、`m1_*` 6 张、`m2_*` 7 张、`m3_*` 7 张。已执行脚本禁止修改，后续结构变化新增更高版本脚本。
+- `V1__init_schema.sql` 已包含全库 29 张表：`sys_*` 4 张、`d_*` 5 张、`m1_*` 6 张、`m2_*` 7 张、`m3_*` 7 张；`V2__notification_submission.sql` 新增 `d_notification_submission`（通知提交幂等去重）。已执行脚本禁止修改，后续结构变化新增更高版本脚本。
 - 种子数据为可重复迁移：`R__init_demo_user.sql`（院系、演示账号）、`R__init_sys_role.sql`（系统角色）、`R__init_sys_user_role.sql`（账号角色绑定），必须保持幂等并注意执行顺序。
-
-当前只有 `d-rbac` 拥有 Mapper 与 XML；其余模块尚未建立数据访问层。
 
 ## 9. 配置
 
@@ -218,15 +248,19 @@ HTTP 请求
 | `DB_USERNAME` / `DB_PASSWORD` | 开发账号 | 数据库凭证 |
 | `JWT_SECRET` | 仓库内开发默认值 | HS256 密钥，至少 32 字节，生产必须覆盖 |
 | `JWT_EXPIRES_IN` | `7200` | Token 有效期（秒） |
+| `M3_ATTACHMENT_DIR` | `./data/repair-attachments` | 报修附件存储目录，生产需使用持久目录 |
+| `M3_CONTACT_KEY` | 回退到 `JWT_SECRET` | 报修联系方式 AES-GCM 加密密钥，生产须独立稳定配置 |
+| `NOTIFY_MAIL_FROM` / `SPRING_MAIL_*` | 空 | 通知邮件发件人与 SMTP 配置；未配置时通知记为发送失败 |
+| `D_INTERNAL_M1_TOKEN` / `D_INTERNAL_M2_TOKEN` / `D_INTERNAL_M3_TOKEN` / `D_INTERNAL_D_TOKEN` | 空 | `/internal/v1` 按来源模块校验的 `X-Internal-Token` 凭证 |
 
 生产环境中后端只绑定 `127.0.0.1:8080` 供健康检查，由前端 Nginx 代理 `/api/`；MySQL 不暴露公网端口。
 
 ## 10. 测试与验证
 
 - 框架：JUnit 5 + Mockito，位于各模块 `src/test/java`。
-- 当前 `d-rbac` 有 52 个测试，覆盖 JWT、过滤器、Service 与 Controller；`app` 有 1 个健康检查测试。
+- 当前测试：`d-rbac` 52 个（JWT、过滤器、Service、Controller）；`d-space` 115 个（RBAC 客户端、Controller、Mapper、Service、写事务与状态流转）；`d-notify-audit` 4 个（幂等、冲突校验、审计校验、管理范围）；`m3-repair` 4 个（取消限制、越权拦截、返修校验、图片校验）；`app` 1 个健康检查测试。
 - CI 执行 `mvn -B -f backend/pom.xml verify`，失败则禁止部署。
-- 接口集成测试与跨模块集成测试尚未落地，占位目录见 `tests/integration/`。
+- 接口集成材料：`tests/integration/postman/d-space-seat.postman_collection.json`（42 条用例，可通过 Newman 运行）和 `tests/integration/m3-repair/local_smoke.py`（启动本地 MySQL、后端、前端与邮件接收器的冒烟脚本）；自动化集成测试尚未纳入 CI。
 
 新增业务逻辑必须补充单元测试，至少覆盖成功、参数错误、权限不足和关键业务冲突；跨模块链路必须有调用真实接口的集成测试。
 
@@ -235,7 +269,7 @@ HTTP 请求
 新增接口（以已有模块为例）：
 
 1. 确认需求编号与 OpenAPI 契约已存在且已审核；契约未确认不得先实现。
-2. 在对应模块补 DTO、Mapper（接口 + XML）、Service、Controller。
+2. 在对应模块补 DTO、服务与 Controller（数据访问按模块现有方式选择 MyBatis 或 `NamedParameterJdbcTemplate`）。
 3. 在 Service 中显式做权限校验与事务声明。
 4. 错误使用 `ApiException` 与稳定错误码，成功分页使用 `PageResponse`。
 5. 补充单元测试，覆盖成功、校验失败、无权限和业务冲突。
@@ -250,10 +284,22 @@ HTTP 请求
 
 ## 12. 已知缺口与风险
 
-- `d-space`、`d-notify-audit`、`m1-seat`、`m2-classroom`、`m3-repair` 目前只有包结构：D 层后两者的 OpenAPI 契约已建立但尚无实现，M1–M3 契约与实现均待补。
-- `/internal/v1` 内部接口与 `X-Internal-Token` 服务间鉴权尚未实现。
+- `m1-seat` 仅实现 `MaintenanceConstraint` 维修限制服务，预约查询/提交/签到/违约等主流程与前端真实接口均未实现；`m2-classroom` 仍只有包结构，M1、M2 契约待补。
+- `d-space` 的 8 个写接口依赖 `SpaceAuditPort`（D-A-001）与 `SpaceReservationPort`（M1 预约联动）生产适配器，当前未装配，写操作返回 503；2 个内部快照接口只有 Service 方法，尚未暴露 Controller。
+- `d-notify-audit` 目前只有 M3 实现了 `NotificationRelevance`（手动重发前业务校验）；M1/M2 接入时需补充各自规则；邮件通道需配置 SMTP，否则通知停留在失败记录。
+- `m3-repair` 与 M1 预约主流程、M2 审批流程的联动尚待 M1/M2 落地后联合验证；附件保存在本地目录，部署需挂载持久卷。
 - JWT 黑名单为单实例内存，重启失效，多实例部署前需替换为共享存储。
 - 授权规则分散在 Service 中，缺少统一的注解或拦截机制，新增接口容易漏校验。
 - 未捕获的运行时异常仍走 Spring 默认错误响应，错误结构可能与统一契约不一致。
 - 部署与回滚 ADR 尚未建立；当前回滚依赖重新部署上一可用镜像 SHA。
-- 操作审计、通知等公共能力尚未接入，业务状态变更的可追溯性待实现。
+
+## 13. 模块开发进展
+
+| 模块 | 进展文档 | 当前状态摘要 |
+| --- | --- | --- |
+| M1 座位预约 | [`m1-seat.md`](./m1-seat.md) | 仅有 `MaintenanceConstraint`，预约主流程未实现 |
+| M2 教室预约 | [`m2-classroom.md`](./m2-classroom.md) | 仅包结构，契约与接口未实现 |
+| M3 物业报修 | [`m3-repair.md`](./m3-repair.md) | 已按契约实现全流程与 M1/D 联动，4 个单元测试 + 本地冒烟脚本 |
+| D-RBAC | [`d-rbac.md`](./d-rbac.md) | 身份认证与用户角色管理已实现，52 个测试 |
+| D-Space | [`d-space.md`](./d-space.md) | 主数据管理已实现，115 个测试；写接口待审计/预约联动端口装配 |
+| D-Notify/Audit | [`d-notify-audit.md`](./d-notify-audit.md) | 通知、审计、内部鉴权与邮件投递已实现，4 个测试 |
