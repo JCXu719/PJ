@@ -1,8 +1,8 @@
 # 前端总体设计
 
-- 状态：与 `frontend/` 当前实现同步（2026-12-11）。
+- 状态：与 `frontend/` 当前实现同步（2026-12-16）。
 - 用途：帮助人类开发者与 AI 快速理解前端结构、数据接入方式和权限模型，安全地新增页面或接入真实接口。
-- 相关文档：项目约束见根目录 `AGENTS.md`；业务需求见 `docs/requirements/`；接口契约见 `docs/api/`；后端实现见 `docs/backend/README.md`。
+- 相关文档：项目约束见根目录 `AGENTS.md`；业务需求见 `docs/requirements/`；接口契约见 `docs/api/`；后端实现见 `docs/backend/README.md`；各模块开发进展见 `docs/frontend/<module>.md`（`m1-seat.md`、`m2-classroom.md`、`m3-repair.md`、`d-rbac.md`、`d-space.md`、`d-notify-audit.md`）。
 
 本文只描述总体设计，不重复需求细节和接口字段。需求与契约变化时，以对应文档为准；目录结构或数据接入方式变化时，必须同步更新本文。
 
@@ -127,7 +127,7 @@ main.js
 - 处理器抛 `mockError(status, code, message, fieldErrors)` 即可模拟标准错误响应；未注册接口返回 404 `MOCK_NOT_FOUND`。
 - 三个 mock 文件在 `installMock(http)` 时动态导入，路由注册完成后才发起请求。
 
-已接入真实后端的只有 D-RBAC；D-Space 和 D-Notify 已有接口函数与契约，但后端尚未实现，真实模式下会请求失败。
+D-RBAC、D-Space、D-Notify/Audit 的后端接口均已实现，对应页面在真实模式下可直接联调；D-Space 的写接口依赖公共审计与 M1 预约联动端口装配，未装配前会返回 503（页面会展示接口错误）。Mock 模式下仍由 `src/api/mock/` 拦截并返回内存数据，两种模式共用同一套页面代码。
 
 ### 6.2 M1–M3：页面 → `service.js` → `service.mock.js` / `service.real.js`
 
@@ -142,7 +142,8 @@ views/ → modules/<module>/service.js（按 VITE_USE_MOCK 选择实现）
 - 页面只导入 `service.js`，不得直接导入 `service.mock.js` 或 `service.real.js`。
 - `service.js` 只做转发，不写业务逻辑。
 - 两种实现必须保持相同的函数签名、返回结构和状态枚举，保证切换模式时页面无感知。
-- M1–M3 的接口路径目前是联调临时约定（见各 `api/*.js` 文件头注释），契约确认后需更新 `docs/api/` 并同步调整。
+- M3 已建立 OpenAPI 契约（`docs/api/module-M3-repair.openapi.yaml`）并完成后端实现，`service.real.js` 已接入真实维修接口与 D 通知审计；M1、M2 的契约尚未建立，接口路径仍是联调占位约定，真实模式不可用。
+- M1–M3 中涉及空间与座位查询的页面复用 `src/api/d-space.js` 按契约读取真实主数据（管理视角需传 `viewMode=ADMIN`，并注意分页收集完整列表）。
 
 ## 7. 页面与角色对照
 
@@ -185,10 +186,22 @@ views/ → modules/<module>/service.js（按 VITE_USE_MOCK 选择实现）
 
 ## 10. 已知缺口与约束
 
-- M1、M2、M3 的 OpenAPI 契约尚未建立，接口路径和字段是临时约定。
-- D-Space、D-Notify 已有契约和前端 Mock，但后端尚未实现。
-- 前端没有单元测试和 E2E 测试；CI 只执行生产构建，并检查构建产物不含 Mock 演示数据。
+- M1、M2 的 OpenAPI 契约尚未建立，接口路径和字段是临时约定；对应后端也未实现，真实模式不可用。
+- D-Space 后端写接口（空间/座位/开放时间的新增、修改与状态变更）等待公共审计和 M1 预约联动端口装配，真实模式下写操作返回 503；2 个内部快照接口尚未暴露为 HTTP 接口。
+- M3 已接入真实后端，但 M1 预约主流程和 M2 最终审批尚未实现，跨模块联动仍需在 M1/M2 入口落地后联合验证。
+- 前端自动化测试目前仅覆盖 `d-space`（20 条，`npm test`），其余模块依赖手工验收；CI 已执行 `npm test` 和生产构建检查。
 - 权限仅控制路由与导航；页面内按钮级权限尚未统一封装。
 - 顶部通知按钮暂为固定入口，未接入未读数。
 - 演示数据保存在内存中，刷新页面后恢复初始状态。
 - 生产构建必须关闭 Mock，且不得包含演示数据；修改 Mock 数据时注意 CI 的产物检查。
+
+## 11. 模块开发进展
+
+| 模块 | 进展文档 | 当前状态摘要 |
+| --- | --- | --- |
+| M1 座位预约 | [`m1-seat.md`](./m1-seat.md) | 5 个页面雏形完成，仅 mock/演示数据；真实接口为占位路径 |
+| M2 教室预约 | [`m2-classroom.md`](./m2-classroom.md) | 4 个页面雏形完成，仅 mock/演示数据；真实接口为占位路径 |
+| M3 物业报修 | [`m3-repair.md`](./m3-repair.md) | 5 个页面完成，已接入真实 M3 后端与 D 通知审计，保留 mock 演示 |
+| D-RBAC | [`d-rbac.md`](./d-rbac.md) | 登录/注册/个人中心/用户与角色管理已接入真实后端 |
+| D-Space | [`d-space.md`](./d-space.md) | 自习室与座位管理页已接入真实接口，20 条自动化测试；写接口受跨模块端口未装配影响 |
+| D-Notify/Audit | [`d-notify-audit.md`](./d-notify-audit.md) | 通知记录、我的通知、操作审计页面已按真实接口封装，后端已实现 |
