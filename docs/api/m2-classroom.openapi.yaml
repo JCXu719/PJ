@@ -1,0 +1,645 @@
+openapi: 3.0.3
+info:
+  title: M2 整教室预约与审批
+  version: 0.1.0-draft
+  description: M2-001、M2-003、M2-004 评审稿。时间采用带偏移的 RFC 3339，按北京时间解释预约业务。ID 以十进制字符串传输。身份、院系、角色和授权范围由服务端根据 D-RBAC 当前认证结果确定。
+servers:
+  - url: http://localhost:8080
+    description: 本地联调
+tags:
+  - name: M2 整教室预约与审批
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/classroom-applications:
+    post:
+      tags:
+        - M2 整教室预约与审批
+      summary: 提交整教室申请（M2-001、M2-003）
+      operationId: createClassroomApplication
+      description: 提交前校验资格、院系范围、教室开放情况及容量。开始时间须晚于当前时间，结束时间须晚于开始，区间左闭右开。申请、审批链快照、业务日志和发件箱同事务写入。截止时间取提交时间加审批时限和开始时间的较早值。相同申请人并发使用同一
+        requestId 仅创建一条记录，规范化参数相同返回已有申请当前摘要，不同返回 409。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitApplication'
+            example:
+              roomId: '101'
+              organizationName: 计算机学院
+              purpose: 课程讨论
+              participantCount: 30
+              startAt: '2026-12-18T14:00:00+08:00'
+              endAt: '2026-12-18T16:00:00+08:00'
+              requestId: db89793f-9496-4830-b983-abb34f293e2b
+      responses:
+        '200':
+          description: 同一请求重试
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Application'
+              example:
+                roomId: '101'
+                organizationName: 计算机学院
+                purpose: 课程讨论
+                participantCount: 30
+                startAt: '2026-12-18T14:00:00+08:00'
+                endAt: '2026-12-18T16:00:00+08:00'
+                applicationId: '801'
+                applicationNo: M2-20261216-001
+                status: PENDING_APPROVAL
+                resourceStatus: UNOCCUPIED
+                currentStepNo: 1
+                deadlineAt: '2026-12-17T09:00:00+08:00'
+                version: 0
+                createdAt: '2026-12-16T09:00:00+08:00'
+                updatedAt: '2026-12-16T09:00:00+08:00'
+        '201':
+          description: 首次创建
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Application'
+              example:
+                roomId: '101'
+                organizationName: 计算机学院
+                purpose: 课程讨论
+                participantCount: 30
+                startAt: '2026-12-18T14:00:00+08:00'
+                endAt: '2026-12-18T16:00:00+08:00'
+                applicationId: '801'
+                applicationNo: M2-20261216-001
+                status: PENDING_APPROVAL
+                resourceStatus: UNOCCUPIED
+                currentStepNo: 1
+                deadlineAt: '2026-12-17T09:00:00+08:00'
+                version: 0
+                createdAt: '2026-12-16T09:00:00+08:00'
+                updatedAt: '2026-12-16T09:00:00+08:00'
+        '400':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+              example:
+                code: VALIDATION_ERROR
+                message: 请求参数校验失败
+                timestamp: '2026-12-16T09:00:00+08:00'
+                path: /api/v1/classroom-applications
+                fieldErrors:
+                  - field: participantCount
+                    message: 必须为正整数
+        '401':
+          description: 需要有效登录凭证，令牌撤销时返回 AUTH_TOKEN_REVOKED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: AUTH_TOKEN_INVALID
+                message: 需要有效登录凭证，令牌撤销时返回 AUTH_TOKEN_REVOKED
+                timestamp: '2026-12-16T09:00:00+08:00'
+                path: /api/v1/classroom-applications
+        '403':
+          description: 当前身份无操作权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: AUTH_FORBIDDEN
+                message: 当前身份无操作权限
+                timestamp: '2026-12-16T09:00:00+08:00'
+                path: /api/v1/classroom-applications
+        '404':
+          description: 教室不存在，M2_ROOM_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 幂等冲突、教室不可用或审批规则不可用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                M2_REQUEST_CONFLICT:
+                  value:
+                    code: M2_REQUEST_CONFLICT
+                    message: 相同请求标识对应不同申请参数
+                    timestamp: '2026-12-16T09:00:00+08:00'
+                    path: /api/v1/classroom-applications
+                M2_ROOM_UNAVAILABLE:
+                  value:
+                    code: M2_ROOM_UNAVAILABLE
+                    message: 所选教室或时段不可用
+                    timestamp: '2026-12-16T09:00:00+08:00'
+                    path: /api/v1/classroom-applications
+                M2_RULE_UNAVAILABLE:
+                  value:
+                    code: M2_RULE_UNAVAILABLE
+                    message: 缺少有效审批规则或匹配结果不唯一
+                    timestamp: '2026-12-16T09:00:00+08:00'
+                    path: /api/v1/classroom-applications
+        '503':
+          description: 提交所需服务暂不可用，M2_DEPENDENCY_UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      tags:
+        - M2 整教室预约与审批
+      summary: 分页查询申请（M2-004）
+      operationId: listClassroomApplications
+      description: mine 仅查本人，approval 仅允许审批员和管理员查询授权范围。先限制数据范围，再筛选、计数和分页。按创建时间和申请 ID 降序。时间范围按预约区间相交筛选，同时指定时 from
+        必须早于 to。
+      parameters:
+        - name: view
+          in: query
+          schema:
+            type: string
+            enum:
+              - mine
+              - approval
+            default: mine
+          description: 查询范围
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/ApplicationStatus'
+          description: 申请状态
+        - name: roomId
+          in: query
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,18}$
+            description: 正整数 BIGINT 的十进制字符串
+          description: 教室 ID
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+          description: 预约结束时间晚于此值
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+          description: 预约开始时间早于此值
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+          description: 页码
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          description: 每页数量
+      responses:
+        '200':
+          description: 可见申请列表，无记录时 items 为空数组
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationPage'
+              example:
+                items:
+                  - roomId: '101'
+                    organizationName: 计算机学院
+                    purpose: 课程讨论
+                    participantCount: 30
+                    startAt: '2026-12-18T14:00:00+08:00'
+                    endAt: '2026-12-18T16:00:00+08:00'
+                    applicationId: '801'
+                    applicationNo: M2-20261216-001
+                    status: PENDING_APPROVAL
+                    resourceStatus: UNOCCUPIED
+                    currentStepNo: 1
+                    deadlineAt: '2026-12-17T09:00:00+08:00'
+                    version: 0
+                    createdAt: '2026-12-16T09:00:00+08:00'
+                    updatedAt: '2026-12-16T09:00:00+08:00'
+                page: 1
+                size: 20
+                total: 1
+        '400':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+              example:
+                code: VALIDATION_ERROR
+                message: 请求参数校验失败
+                timestamp: '2026-12-16T09:00:00+08:00'
+                path: /api/v1/classroom-applications
+                fieldErrors:
+                  - field: page
+                    message: 必须为正整数
+        '401':
+          description: 需要有效登录凭证，令牌撤销时返回 AUTH_TOKEN_REVOKED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: AUTH_TOKEN_INVALID
+                message: 需要有效登录凭证，令牌撤销时返回 AUTH_TOKEN_REVOKED
+                timestamp: '2026-12-16T09:00:00+08:00'
+                path: /api/v1/classroom-applications
+        '403':
+          description: 当前身份无操作权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: AUTH_FORBIDDEN
+                message: 当前身份无操作权限
+                timestamp: '2026-12-16T09:00:00+08:00'
+                path: /api/v1/classroom-applications
+  /api/v1/classroom-applications/{applicationId}:
+    get:
+      tags:
+        - M2 整教室预约与审批
+      summary: 查询申请详情和审批进度（M2-004）
+      operationId: getClassroomApplication
+      description: 申请人限本人，审批员和管理员限当前授权范围。节点按 stepNo 升序返回提交时快照及处理结果。末级通过后进入 RESOURCE_CONFIRMING，M1 确认占用才进入 APPROVED。网络超时保持确认中，明确冲突进入
+        RESOURCE_CONFLICT。
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,18}$
+            description: 正整数 BIGINT 的十进制字符串
+          example: '801'
+      responses:
+        '200':
+          description: 申请详情和审批链
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationDetail'
+              example:
+                roomId: '101'
+                organizationName: 计算机学院
+                purpose: 课程讨论
+                participantCount: 30
+                startAt: '2026-12-18T14:00:00+08:00'
+                endAt: '2026-12-18T16:00:00+08:00'
+                applicationId: '801'
+                applicationNo: M2-20261216-001
+                status: PENDING_APPROVAL
+                resourceStatus: UNOCCUPIED
+                currentStepNo: 1
+                deadlineAt: '2026-12-17T09:00:00+08:00'
+                version: 0
+                createdAt: '2026-12-16T09:00:00+08:00'
+                updatedAt: '2026-12-16T09:00:00+08:00'
+                approvedAt: null
+                closedAt: null
+                closeReason: null
+                approvalTasks:
+                  - taskId: '901'
+                    stepNo: 1
+                    stepName: 院系审批
+                    status: PENDING
+                    opinion: null
+                    activatedAt: '2026-12-16T09:00:00+08:00'
+                    actedAt: null
+                  - taskId: '902'
+                    stepNo: 2
+                    stepName: 教室管理审批
+                    status: WAITING
+                    opinion: null
+                    activatedAt: null
+                    actedAt: null
+        '400':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+              example:
+                code: VALIDATION_ERROR
+                message: 请求参数校验失败
+                timestamp: '2026-12-16T09:00:00+08:00'
+                path: /api/v1/classroom-applications/0
+                fieldErrors:
+                  - field: applicationId
+                    message: 必须为正整数
+        '401':
+          description: 需要有效登录凭证，令牌撤销时返回 AUTH_TOKEN_REVOKED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: AUTH_TOKEN_INVALID
+                message: 需要有效登录凭证，令牌撤销时返回 AUTH_TOKEN_REVOKED
+                timestamp: '2026-12-16T09:00:00+08:00'
+                path: /api/v1/classroom-applications/801
+        '403':
+          description: 当前身份无操作权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: AUTH_FORBIDDEN
+                message: 当前身份无操作权限
+                timestamp: '2026-12-16T09:00:00+08:00'
+                path: /api/v1/classroom-applications/801
+        '404':
+          description: 记录不存在或超出数据范围，统一返回 M2_APPLICATION_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: M2_APPLICATION_NOT_FOUND
+                message: 未找到申请
+                timestamp: '2026-12-16T09:00:00+08:00'
+                path: /api/v1/classroom-applications/801
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    SubmitApplication:
+      type: object
+      properties:
+        roomId:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+          description: 正整数 BIGINT 的十进制字符串
+        organizationName:
+          type: string
+          maxLength: 100
+          minLength: 1
+          pattern: \S
+        purpose:
+          type: string
+          maxLength: 500
+          minLength: 1
+          pattern: \S
+        participantCount:
+          type: integer
+          minimum: 1
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          maxLength: 64
+          minLength: 1
+          pattern: \S
+      required:
+        - roomId
+        - organizationName
+        - purpose
+        - participantCount
+        - startAt
+        - endAt
+        - requestId
+      additionalProperties: false
+    ApplicationStatus:
+      type: string
+      enum:
+        - PENDING_APPROVAL
+        - RESOURCE_CONFIRMING
+        - APPROVED
+        - REJECTED
+        - CANCELLED
+        - EXPIRED
+        - RESOURCE_CONFLICT
+        - ENDED
+      description: 依次对应待审批、资源确认中、已批准、已驳回、已撤销、超时撤销、资源冲突、已结束。
+    Application:
+      type: object
+      properties:
+        applicationId:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+          description: 正整数 BIGINT 的十进制字符串
+        applicationNo:
+          type: string
+          maxLength: 32
+          minLength: 1
+          pattern: \S
+        roomId:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+          description: 正整数 BIGINT 的十进制字符串
+        organizationName:
+          type: string
+          maxLength: 100
+          minLength: 1
+          pattern: \S
+        purpose:
+          type: string
+          maxLength: 500
+          minLength: 1
+          pattern: \S
+        participantCount:
+          type: integer
+          minimum: 1
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/ApplicationStatus'
+        resourceStatus:
+          type: string
+          enum:
+            - UNOCCUPIED
+            - OCCUPYING
+            - OCCUPIED
+            - RELEASING
+            - RELEASED
+            - SYNC_FAILED
+          description: 依次对应未占用、占用处理中、已占用、释放处理中、已释放、同步失败。撤销后仍可能处于释放处理中。
+        currentStepNo:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: 仅待审批时有值，其他状态返回 null。
+        deadlineAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - applicationId
+        - applicationNo
+        - roomId
+        - organizationName
+        - purpose
+        - participantCount
+        - startAt
+        - endAt
+        - status
+        - resourceStatus
+        - currentStepNo
+        - deadlineAt
+        - version
+        - createdAt
+        - updatedAt
+    ApprovalTask:
+      type: object
+      properties:
+        taskId:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+          description: 正整数 BIGINT 的十进制字符串
+        stepNo:
+          type: integer
+          minimum: 1
+        stepName:
+          type: string
+          maxLength: 64
+          minLength: 1
+          pattern: \S
+        status:
+          type: string
+          enum:
+            - WAITING
+            - PENDING
+            - APPROVED
+            - REJECTED
+            - CLOSED
+          description: 依次对应未开始、待处理、已通过、已驳回、已关闭。
+        opinion:
+          type: string
+          maxLength: 500
+          nullable: true
+        activatedAt:
+          type: string
+          format: date-time
+          nullable: true
+        actedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+        - taskId
+        - stepNo
+        - stepName
+        - status
+        - opinion
+        - activatedAt
+        - actedAt
+    ApplicationDetail:
+      allOf:
+        - $ref: '#/components/schemas/Application'
+        - type: object
+          properties:
+            approvalTasks:
+              type: array
+              items:
+                $ref: '#/components/schemas/ApprovalTask'
+              minItems: 1
+            approvedAt:
+              type: string
+              format: date-time
+              nullable: true
+            closedAt:
+              type: string
+              format: date-time
+              nullable: true
+            closeReason:
+              type: string
+              maxLength: 500
+              nullable: true
+          required:
+            - approvalTasks
+            - approvedAt
+            - closedAt
+            - closeReason
+    ApplicationPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Application'
+        page:
+          type: integer
+          minimum: 1
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+      required:
+        - items
+        - page
+        - size
+        - total
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        path:
+          type: string
+      required:
+        - code
+        - message
+        - timestamp
+        - path
+    ValidationError:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - type: object
+          properties:
+            fieldErrors:
+              type: array
+              items:
+                type: object
+                properties:
+                  field:
+                    type: string
+                  message:
+                    type: string
+                required:
+                  - field
+                  - message
+          required:
+            - fieldErrors
