@@ -1,0 +1,1499 @@
+{
+  "info": {
+    "_postman_id": "m1-seat-v100-collection",
+    "name": "校园资源服务平台 - 模块 M1 自习座位预约（M1-001~M1-012）",
+    "description": "M1 组（赖品亨、王崧宇）自习座位预约模块 API 集成测试集合，对齐 docs/api/module-M1-seat.openapi.yaml（11 个接口共 26 条核心用例）。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080/api/v1"
+    },
+    {
+      "key": "studentToken",
+      "value": "replace-with-student-jwt"
+    },
+    {
+      "key": "otherStudentToken",
+      "value": "replace-with-other-student-jwt"
+    },
+    {
+      "key": "adminToken",
+      "value": "replace-with-super-or-operation-admin-jwt"
+    },
+    {
+      "key": "roomId",
+      "value": "101"
+    },
+    {
+      "key": "seatId",
+      "value": "1001"
+    },
+    {
+      "key": "reserveDate",
+      "value": "2026-12-25"
+    },
+    {
+      "key": "reservationId",
+      "value": "1"
+    },
+    {
+      "key": "violationId",
+      "value": "1"
+    },
+    {
+      "key": "checkinCode",
+      "value": "012345"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 座位占用查询与创建预约 (M1-001/002/003/004/010)",
+      "item": [
+        {
+          "name": "TC-M1-OCC-001 [200 成功] 查询指定日期时段不可用座位与受限空间",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations/occupied-seats?date={{reserveDate}}&start=09:00&end=12:00",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations",
+                "occupied-seats"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "{{reserveDate}}"
+                },
+                {
+                  "key": "start",
+                  "value": "09:00"
+                },
+                {
+                  "key": "end",
+                  "value": "12:00"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('返回 items 与 blockedRoomIds 数组', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.items).to.be.an('array');",
+                  "    pm.expect(body.blockedRoomIds).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-OCC-002 [400 参数错误] 非整点时间查询占用座位被拒绝",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations/occupied-seats?date={{reserveDate}}&start=09:30&end=12:00",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations",
+                "occupied-seats"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "{{reserveDate}}"
+                },
+                {
+                  "key": "start",
+                  "value": "09:30"
+                },
+                {
+                  "key": "end",
+                  "value": "12:00"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('错误响应符合统一结构 code / message / timestamp / path', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-CREATE-001 [201 成功] 学生创建 3 小时座位预约",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roomId\": 101,\n  \"seatId\": 1001,\n  \"date\": \"{{reserveDate}}\",\n  \"start\": \"09:00\",\n  \"end\": \"12:00\",\n  \"requestKey\": \"tc-m1-create-001\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('返回 PENDING_CHECKIN 预约记录并保存 reservationId', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql('PENDING_CHECKIN');",
+                  "    pm.collectionVariables.set('reservationId', String(body.id));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-CREATE-002 [409 冲突] 另一学生并发预约同一座位重叠时段被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{otherStudentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roomId\": 101,\n  \"seatId\": 1001,\n  \"date\": \"{{reserveDate}}\",\n  \"start\": \"10:00\",\n  \"end\": \"12:00\",\n  \"requestKey\": \"tc-m1-create-002\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 409', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "pm.test('错误响应符合统一结构 code / message / timestamp / path', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-CREATE-003 [400 参数错误] 单次预约超过 4 小时上限被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roomId\": 101,\n  \"seatId\": 1001,\n  \"date\": \"{{reserveDate}}\",\n  \"start\": \"08:00\",\n  \"end\": \"13:00\",\n  \"requestKey\": \"tc-m1-create-003\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('错误响应符合统一结构 code / message / timestamp / path', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-CREATE-004 [401 未认证] 无 Token 提交预约被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roomId\": 101,\n  \"seatId\": 1001,\n  \"date\": \"{{reserveDate}}\",\n  \"start\": \"09:00\",\n  \"end\": \"11:00\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});",
+                  "pm.test('错误响应符合统一结构 code / message / timestamp / path', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-CREATE-005 [403 越权] 非学生角色创建个人座位预约被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roomId\": 101,\n  \"seatId\": 1001,\n  \"date\": \"{{reserveDate}}\",\n  \"start\": \"09:00\",\n  \"end\": \"11:00\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test('错误响应符合统一结构 code / message / timestamp / path', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-LIST-001 [200 成功] 学生查看本人当前与历史预约列表",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations?viewMode=SELF&page=1&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations"
+              ],
+              "query": [
+                {
+                  "key": "viewMode",
+                  "value": "SELF"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('返回统一分页结构 items / page / size / total', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.items).to.be.an('array');",
+                  "    pm.expect(body.page).to.eql(1);",
+                  "    pm.expect(body.total).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-LIST-002 [403 越权] 普通学生使用 viewMode=ADMIN 查询全校预约被拒绝",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations?viewMode=ADMIN&page=1&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations"
+              ],
+              "query": [
+                {
+                  "key": "viewMode",
+                  "value": "ADMIN"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test('错误响应符合统一结构 code / message / timestamp / path', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-LIST-003 [200 成功] 管理员以 viewMode=ADMIN 分页查询预约列表",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations?viewMode=ADMIN&page=1&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations"
+              ],
+              "query": [
+                {
+                  "key": "viewMode",
+                  "value": "ADMIN"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 取消与管理员干预 (M1-005/011)",
+      "item": [
+        {
+          "name": "TC-M1-CANCEL-001 [403 越权] 另一学生尝试取消他人预约被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{otherStudentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations/{{reservationId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations",
+                "{{reservationId}}",
+                "cancel"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"误操作\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test('错误响应符合统一结构 code / message / timestamp / path', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-CANCEL-002 [200 成功] 学生在开场前 15 分钟以上主动取消本人预约",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations/{{reservationId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations",
+                "{{reservationId}}",
+                "cancel"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"课程临时调整\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('状态更新为 CANCELLED', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql('CANCELLED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-ADMCANCEL-001 [400 参数错误] 管理员代为取消未填写原因被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations/{{reservationId}}/admin-cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations",
+                "{{reservationId}}",
+                "admin-cancel"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"   \"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('错误响应符合统一结构 code / message / timestamp / path', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-ADMCANCEL-002 [403 越权] 学生调用管理员代为取消接口被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations/{{reservationId}}/admin-cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations",
+                "{{reservationId}}",
+                "admin-cancel"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"越权测试\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test('错误响应符合统一结构 code / message / timestamp / path', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 签到码与签到 (M1-006/007)",
+      "item": [
+        {
+          "name": "TC-M1-CODE-001 [200 成功] 管理员获取教室当前小时 6 位数字签到码",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{roomId}}/checkin-code",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{roomId}}",
+                "checkin-code"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('返回 6 位纯数字签到码（保留前导零）', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.match(/^\\d{6}$/);",
+                  "    pm.collectionVariables.set('checkinCode', body.code);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-CODE-002 [403 越权] 学生直接拉取教室签到码被拒绝",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rooms/{{roomId}}/checkin-code",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rooms",
+                "{{roomId}}",
+                "checkin-code"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test('错误响应符合统一结构 code / message / timestamp / path', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-CHECKIN-001 [400 参数错误] 签到码非 6 位数字被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations/{{reservationId}}/checkin",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations",
+                "{{reservationId}}",
+                "checkin"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"12345\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('错误响应符合统一结构 code / message / timestamp / path', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-CHECKIN-002 [409 冲突] 错误签到码或已取消预约拒绝签到",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations/{{reservationId}}/checkin",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations",
+                "{{reservationId}}",
+                "checkin"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"999999\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 409', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "pm.test('错误响应符合统一结构 code / message / timestamp / path', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 信用、违约与运营统计 (M1-009/011/012)",
+      "item": [
+        {
+          "name": "TC-M1-CREDIT-001 [200 成功] 学生查询本人信用与周取消/月违约次数",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations/credit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations",
+                "credit"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('包含 weeklyCancels / monthlyNoShows / restricted 字段', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.weeklyCancels).to.be.a('number');",
+                  "    pm.expect(body.monthlyNoShows).to.be.a('number');",
+                  "    pm.expect(body.restricted).to.be.a('boolean');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-CREDIT-002 [403 越权] 学生越权查询他人信用被拒绝",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations/credit?userId=99999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations",
+                "credit"
+              ],
+              "query": [
+                {
+                  "key": "userId",
+                  "value": "99999"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test('错误响应符合统一结构 code / message / timestamp / path', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-STATS-001 [200 成功] 管理员按日期范围查询自习室运营统计",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations/stats?dateFrom=2026-12-18&dateTo=2026-12-25",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations",
+                "stats"
+              ],
+              "query": [
+                {
+                  "key": "dateFrom",
+                  "value": "2026-12-18"
+                },
+                {
+                  "key": "dateTo",
+                  "value": "2026-12-25"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('返回 items 统计列表', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.items).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-STATS-002 [403 越权] 普通学生查询运营统计被拒绝",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations/stats?dateFrom=2026-12-18&dateTo=2026-12-25",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reservations",
+                "stats"
+              ],
+              "query": [
+                {
+                  "key": "dateFrom",
+                  "value": "2026-12-18"
+                },
+                {
+                  "key": "dateTo",
+                  "value": "2026-12-25"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test('错误响应符合统一结构 code / message / timestamp / path', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-VIOL-001 [200 成功] 学生查询本人违约记录",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/violations?viewMode=SELF&page=1&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "violations"
+              ],
+              "query": [
+                {
+                  "key": "viewMode",
+                  "value": "SELF"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-VIOL-002 [200 成功] 管理员查询违约记录",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/violations?viewMode=ADMIN&page=1&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "violations"
+              ],
+              "query": [
+                {
+                  "key": "viewMode",
+                  "value": "ADMIN"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-VIOL-003 [403 越权] 学生尝试更正误记违约被拒绝",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/violations/{{violationId}}/correct",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "violations",
+                "{{violationId}}",
+                "correct"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"越权测试\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test('错误响应符合统一结构 code / message / timestamp / path', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-M1-VIOL-004 [400 参数错误] 更正误记违约未填原因被拒绝",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/violations/{{violationId}}/correct",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "violations",
+                "{{violationId}}",
+                "correct"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"   \"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('错误响应符合统一结构 code / message / timestamp / path', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.code).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.timestamp).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.path).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
