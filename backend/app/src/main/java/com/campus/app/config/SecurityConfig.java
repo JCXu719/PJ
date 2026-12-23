@@ -30,6 +30,7 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             JwtAuthFilter jwtAuthFilter,
+            ClassroomSubmissionAuthorization classroomSubmission,
             ObjectMapper objectMapper) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -41,6 +42,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/internal/v1/notifications", "/internal/v1/audit-logs").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/departments").permitAll()
                         .requestMatchers("/api/v1/health", "/actuator/health", "/actuator/info", "/error").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/classroom-applications").access(classroomSubmission)
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(authenticationEntryPoint(objectMapper))
