@@ -49,19 +49,11 @@ export async function createApplication(payload) {
   return api.createClassroomApplication(payload)
 }
 
-export async function listRules() {
-  return asList(await api.listApprovalRules())
-}
+export const listRules = api.listApprovalRules
+export const toggleRule = api.toggleApprovalRule
 
-export async function saveRule(rule) {
-  if (rule.id) await api.updateApprovalRule(rule.id, rule)
-  else await api.createApprovalRule(rule)
-  return listRules()
-}
-
-export async function toggleRule(ruleId, enabled) {
-  await api.toggleApprovalRule(ruleId, enabled)
-  return listRules()
+export function saveRule({ id, ...payload }) {
+  return id ? api.updateApprovalRule(id, payload) : api.createApprovalRule(payload)
 }
 
 export function statsOverview() {

@@ -46,7 +46,7 @@
 | `d-space` | 自习室、座位、开放时段主数据与资源状态流转 | 已实现并有 115 个测试；写接口依赖审计/预约联动端口装配 |
 | `d-notify-audit` | 通知发送与重试、操作审计、内部写入与查询 | 已实现并有 4 个测试 |
 | `m1-seat` | 座位查询、预约、签到、违约与历史 | 仅实现供 M3 使用的 `MaintenanceConstraint` 维修限制服务，预约主流程未实现 |
-| `m2-classroom` | 教室申请、多级审批、占用与释放 | 已接入 M2-001 教师申请资格校验 |
+| `m2-classroom` | 教室申请、多级审批、占用与释放 | 已接入 M2-001 和 M2-011，申请事件支持异步投递 |
 | `m3-repair` | 报修、派单、维修、升级、验收与评价 | 已实现并有 4 个测试 |
 | `app` | 启动类、安全过滤链、健康检查、定时任务与 Mapper 扫描 | 已实现 |
 
@@ -187,7 +187,7 @@ HTTP 请求
 - 工单：`GET/POST /api/v1/repair-orders`、`GET /api/v1/repair-orders/{id}`，以及 `/assign`、`/start`、`/progress`、`/complete`、`/acceptance`、`/acceptor`、`/cancel`、`/evaluation` 状态操作。
 - 辅助：`GET /api/v1/repair-workers`、`GET /api/v1/repair-rooms`、`GET /api/v1/repair-rooms/{id}/seats`、`POST /api/v1/repair-attachments`、`GET /api/v1/repair-orders/{id}/attachments/{attachmentId}`。
 
-M1、M2 尚未提供业务接口。
+M2 已提供审批规则接口。
 
 ## 7. 统一响应与错误
 
