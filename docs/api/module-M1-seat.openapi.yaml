@@ -1,0 +1,924 @@
+openapi: 3.0.3
+info:
+  title: 模块 M1 - 自习座位预约 API 契约
+  version: 1.0.0
+  description: |
+    本契约由 M1 组（赖品亨、王崧宇）负责维护，对应需求文档 `docs/requirements/modules/m1-reserve.md`（`M1-001` ~ `M1-012`）、
+    集成文档 `docs/requirements/integrations/m1-reserve-integration.md` 及数据库迁移脚本 `database/migration/V1__init_schema.sql`
+    （`m1_reservation`、`m1_room_checkin_code`、`m1_seat_constraint`、`m1_violation`、`m1_booking_restriction`、`m1_notification`）。
+
+    ## 约定说明
+    - **统一前缀**：对外接口统一前缀 `/api/v1`，需携带 `Authorization: Bearer <JWT>`，身份、院系、角色与授权范围由服务端基于 D-RBAC 判定。
+    - **时间格式**：`DATETIME` 采用北京时间 ISO-8601（如 `2026-12-24T09:00:00+08:00`），日期采用 `YYYY-MM-DD`，预约时段采用整点 `HH:mm`（如 `09:00`）。
+    - **统一响应**：成功直接返回业务 JSON，分页返回 `{ items, page, size, total }`；错误返回 `{ code, message, timestamp, path, fieldErrors? }`，不暴露堆栈、SQL 或内部路径。
+    - **预约规则摘要**：仅允许预约今/明/后三天内、同日整点起止、开始时间晚于当前时间、单次时长 1~4 小时（可配置）的时段；自然周第 3 次主动取消暂停新预约 24 小时，自然月第 3 次有效未签到违约暂停新预约 7 天（不影响已有有效预约签到）。
+servers:
+  - url: http://localhost:8080
+    description: 本地联调服务
+  - url: http://123.60.0.102
+    description: 华为云测试环境
+tags:
+  - name: 01 座位预约与查询
+    description: M1-001/002/003/004/010 座位占用查询、创建预约、个人预约与历史复用
+  - name: 02 取消与管理员干预
+    description: M1-005/011 学生主动取消与管理员代为取消
+  - name: 03 签到码与签到
+    description: M1-006/007 教室每小时 6 位数字签到码展示与学生签到
+  - name: 04 信用、违约与运营统计
+    description: M1-009/011/012 预约信用、暂停限制、违约误记更正与自习室运营统计
+security:
+  - bearerAuth: []
+
+paths:
+  /api/v1/reservations:
+    get:
+      tags: [01 座位预约与查询]
+      summary: 分页查询预约列表 (M1-004/011)
+      operationId: listReservations
+      description: |
+        - `viewMode=SELF`（默认）：仅返回当前登录学生本人的全部预约（当前与历史同页，按开始时间倒序排列）。
+        - `viewMode=ADMIN`：仅允许 `CLASSROOM_ADMIN`、`OPERATION_ADMIN`、`SUPER_ADMIN`；`CLASSROOM_ADMIN` 仅查看授权范围空间或本院系相关预约，运营/超管可查全校。
+      parameters:
+        - name: viewMode
+          in: query
+          schema:
+            type: string
+            enum: [SELF, ADMIN]
+            default: SELF
+        - name: roomId
+          in: query
+          description: 按自习室 ID 筛选
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: status
+          in: query
+          description: 按预约状态筛选（`NO_SHOW` 映射 `status=CANCELLED AND cancel_reason=NO_SHOW`）
+          schema:
+            $ref: '#/components/schemas/ReservationDisplayStatus'
+        - name: date
+          in: query
+          description: 按单日预约日期精确筛选（YYYY-MM-DD）
+          schema:
+            type: string
+            format: date
+        - name: dateFrom
+          in: query
+          description: 起始日期（含，YYYY-MM-DD）
+          schema:
+            type: string
+            format: date
+        - name: dateTo
+          in: query
+          description: 结束日期（含，YYYY-MM-DD）
+          schema:
+            type: string
+            format: date
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationPageResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [01 座位预约与查询]
+      summary: 创建座位预约 / 历史预约复用 (M1-002/010)
+      operationId: createReservation
+      description: |
+        仅允许 `STUDENT` 创建本人预约。校验：
+        1. `date` 仅限今/明/后三天，`start`/`end` 为整点（`HH:00`），`end > start`，时长不超过系统配置上限（默认 4 小时），`startTime > now`；
+        2. 空间与座位状态均为 `NORMAL`，属于学生可访问的开放范围（全校或本院系），且完全落入空间启用开放时段内；
+        3. 学生当前无生效中的暂停新预约限制；
+        4. 学生本人无重叠有效预约，目标座位无重叠个人预约且无 M2 整教室占用或 M3 维修下架限制；
+        5. 支持通过 `requestKey` 幂等防重（相同 `requestKey` 返回既有预约）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReservationRequest'
+            example:
+              roomId: 101
+              seatId: 1001
+              date: '2026-12-25'
+              start: '09:00'
+              end: '12:00'
+              requestKey: 'res-req-20261225-001'
+      responses:
+        '201':
+          description: 预约创建成功（状态为 PENDING_CHECKIN）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationDTO'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 业务冲突（座位已被占用、维修下架、本人时段冲突、处于暂停预约期、超出开放时间等）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                seatOccupied:
+                  summary: 目标座位已被占用
+                  value:
+                    code: SEAT_OCCUPIED
+                    message: 该座位在所选时段已被占用或限制使用
+                    timestamp: '2026-12-24T08:00:00+08:00'
+                    path: /api/v1/reservations
+                restricted:
+                  summary: 处于暂停新预约期
+                  value:
+                    code: BOOKING_RESTRICTED
+                    message: 当前处于暂停新预约期间，预计恢复时间：2026-12-26 09:00:00
+                    timestamp: '2026-12-24T08:00:00+08:00'
+                    path: /api/v1/reservations
+
+  /api/v1/reservations/occupied-seats:
+    get:
+      tags: [01 座位预约与查询]
+      summary: 查询指定日期时段不可用座位与受限空间 (M1-003)
+      operationId: listOccupiedSeats
+      description: |
+        返回目标日期与整点区间 `[start, end)` 内已被个人预约占用的座位列表 `items`，
+        以及因 M2 整教室占用或 M3 维修下架而整室不可预约的空间 ID 列表 `blockedRoomIds`。查询不锁定座位。
+      parameters:
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+            example: '2026-12-25'
+        - name: start
+          in: query
+          required: true
+          description: 整点开始时间（HH:mm）
+          schema:
+            type: string
+            pattern: '^([01]\d|2[0-3]):00$'
+            example: '09:00'
+        - name: end
+          in: query
+          required: true
+          description: 整点结束时间（HH:mm）
+          schema:
+            type: string
+            pattern: '^([01]\d|2[0-3]):00$'
+            example: '12:00'
+        - name: roomId
+          in: query
+          required: false
+          description: 可选，仅查询指定自习室
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OccupiedSeatsResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/reservations/{reservationId}/cancel:
+    post:
+      tags: [02 取消与管理员干预]
+      summary: 学生主动取消本人预约 (M1-005)
+      operationId: cancelReservation
+      description: |
+        仅允许取消本人 `PENDING_CHECKIN` 且距离开始时间至少 15 分钟的预约。
+        取消后释放 `m1_seat_constraint` 占用；若构成自然周内第 3 次主动取消，则自动生成 24 小时 `WEEKLY_CANCEL` 暂停预约限制。
+      parameters:
+        - $ref: '#/components/parameters/ReservationIdParam'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelReservationRequest'
+      responses:
+        '200':
+          description: 取消成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationDTO'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 预约已签到/已取消或距离开始不足 15 分钟
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/reservations/{reservationId}/admin-cancel:
+    post:
+      tags: [02 取消与管理员干预]
+      summary: 管理员代为取消预约 (M1-011)
+      operationId: adminCancelReservation
+      description: |
+        仅允许具备该空间管理权限的 `CLASSROOM_ADMIN`、`OPERATION_ADMIN`、`SUPER_ADMIN` 调用；
+        必须填写取消原因 `reason`；不计入学生主动取消或违约次数；写入公共审计并向学生发送取消通知。
+      parameters:
+        - $ref: '#/components/parameters/ReservationIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminCancelRequest'
+      responses:
+        '200':
+          description: 代为取消成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationDTO'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 预约状态不可取消
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/reservations/{reservationId}/checkin:
+    post:
+      tags: [03 签到码与签到]
+      summary: 学生输入教室签到码签到 (M1-007)
+      operationId: checkinReservation
+      description: |
+        校验预约归属本人、状态为 `PENDING_CHECKIN`、服务端当前时间位于 `[startTime - 15min, startTime + 15min)`、
+        且 6 位数字签到码与该教室当前小时有效码完全一致。已签到预约重复提交幂等返回原签到记录，不覆盖首次签到时间。
+        暂停新预约期间仍可为已有有效预约签到。
+      parameters:
+        - $ref: '#/components/parameters/ReservationIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckinRequest'
+      responses:
+        '200':
+          description: 签到成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationDTO'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 签到码错误、未到签到时间、已超时或预约已取消
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/rooms/{roomId}/checkin-code:
+    get:
+      tags: [03 签到码与签到]
+      summary: 获取教室当前小时 6 位数字签到码 (M1-006)
+      operationId: getRoomCheckinCode
+      description: |
+        供教室大屏网页展示使用。仅允许 `CLASSROOM_ADMIN`（授权范围内）、`OPERATION_ADMIN`、`SUPER_ADMIN` 访问，
+        普通学生请求返回 `403 AUTH_FORBIDDEN`。每小时自动幂等生成 6 位纯数字签到码（保留前导零），同一小时内刷新不变，无手动刷新。
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: 获取成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomCheckinCodeDTO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/reservations/credit:
+    get:
+      tags: [04 信用、违约与运营统计]
+      summary: 查询学生预约信用、取消/违约次数与暂停限制 (M1-004/005/009)
+      operationId: getReservationCredit
+      description: |
+        学生默认查询本人；管理员可指定 `userId` 查询对应学生。
+        返回本自然周主动取消次数（上限 3 次触发 24h 暂停）、本自然月有效未签到违约次数（上限 3 次触发 7 天暂停）、
+        当前是否受限及最晚恢复时间 `restrictedUntil`。
+      parameters:
+        - name: userId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationCreditDTO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/reservations/stats:
+    get:
+      tags: [04 信用、违约与运营统计]
+      summary: 按日期范围与自习室查询座位运营统计 (M1-012)
+      operationId: getReservationStats
+      description: |
+        仅允许 `CLASSROOM_ADMIN`、`OPERATION_ADMIN`、`SUPER_ADMIN` 按授权范围查询。
+        统计指定日期范围内各自习室的预约总数、已签到/完成数、取消数、未签到违约数与签到率（无数据时返回空数组，不产生除零错误）。
+      parameters:
+        - name: dateFrom
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+            example: '2026-12-18'
+        - name: dateTo
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+            example: '2026-12-24'
+        - name: roomId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationStatsResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/violations:
+    get:
+      tags: [04 信用、违约与运营统计]
+      summary: 查询违约记录列表 (M1-009/011)
+      operationId: listViolations
+      description: 学生查看本人违约记录；管理员在授权范围内按学生或状态筛选违约记录。
+      parameters:
+        - name: viewMode
+          in: query
+          schema:
+            type: string
+            enum: [SELF, ADMIN]
+            default: SELF
+        - name: studentId
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [VALID, REVOKED]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ViolationPageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/violations/{violationId}/correct:
+    patch:
+      tags: [04 信用、违约与运营统计]
+      summary: 超级管理员更正误记违约并同步调整暂停限制 (M1-009/011)
+      operationId: correctViolation
+      description: |
+        仅允许 `SUPER_ADMIN` 执行。将有效违约状态置为 `REVOKED`，记录更正人、时间与原因；
+        若更正后该自然月有效违约次数降至 3 次以下，则同步撤销对应 `MONTHLY_NO_SHOW` 暂停预约限制并写入公共审计。
+      parameters:
+        - name: violationId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorrectViolationRequest'
+      responses:
+        '200':
+          description: 更正成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ViolationDTO'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 违约记录已撤销
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    ReservationIdParam:
+      name: reservationId
+      in: path
+      required: true
+      description: 预约主键 ID（对应 m1_reservation.id）
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+
+  responses:
+    ValidationError:
+      description: 参数校验失败
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: 未认证或令牌失效
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: 无权限访问
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: 目标资源不存在
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    ReservationDisplayStatus:
+      type: string
+      enum: [PENDING_CHECKIN, CHECKED_IN, COMPLETED, CANCELLED, NO_SHOW]
+
+    ErrorResponse:
+      type: object
+      required: [code, message, timestamp, path]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        path:
+          type: string
+        fieldErrors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+
+    CreateReservationRequest:
+      type: object
+      required: [roomId, seatId, date, start, end]
+      properties:
+        roomId:
+          type: integer
+          format: int64
+          minimum: 1
+        seatId:
+          type: integer
+          format: int64
+          minimum: 1
+        date:
+          type: string
+          format: date
+          description: 预约日期（仅限今天、明天、后天）
+        start:
+          type: string
+          pattern: '^([01]\d|2[0-3]):00$'
+          description: 整点开始时间（如 09:00）
+        end:
+          type: string
+          pattern: '^([01]\d|2[0-3]):00$'
+          description: 整点结束时间（如 12:00）
+        requestKey:
+          type: string
+          maxLength: 64
+          description: 可选幂等键，未传时服务端自动生成
+
+    CancelReservationRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 255
+          description: 取消补充说明（可选）
+
+    AdminCancelRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: 管理员代为取消原因（必填）
+
+    CheckinRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          pattern: '^\d{6}$'
+          description: 6 位纯数字教室签到码（保留前导零）
+
+    CorrectViolationRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: 误记更正原因（必填）
+
+    ReservationDTO:
+      type: object
+      required: [id, code, userId, roomId, seatId, date, start, end, startTime, endTime, status, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        code:
+          type: string
+          description: 展示用预约编号（如 RES-20261225-001）
+        requestKey:
+          type: string
+        userId:
+          type: integer
+          format: int64
+        userName:
+          type: string
+          nullable: true
+        roomId:
+          type: integer
+          format: int64
+        roomName:
+          type: string
+          nullable: true
+        building:
+          type: string
+          nullable: true
+        seatId:
+          type: integer
+          format: int64
+        seatNo:
+          type: string
+          nullable: true
+        date:
+          type: string
+          format: date
+        start:
+          type: string
+          example: '09:00'
+        end:
+          type: string
+          example: '12:00'
+        startTime:
+          type: string
+          format: date-time
+        endTime:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/ReservationDisplayStatus'
+        rawStatus:
+          type: string
+          enum: [PENDING_CHECKIN, CHECKED_IN, COMPLETED, CANCELLED]
+        checkinAt:
+          type: string
+          format: date-time
+          nullable: true
+        cancelReasonCode:
+          type: string
+          nullable: true
+          enum: [STUDENT_CANCEL, NO_SHOW, ROOM_BOOKING, MAINTENANCE, ROOM_DISABLED, ADMIN_CANCEL, SYSTEM_ERROR]
+        cancelReason:
+          type: string
+          nullable: true
+          description: 面向前端展示的取消说明
+        cancelledAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    ReservationPageResponse:
+      type: object
+      required: [items, page, size, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReservationDTO'
+        page:
+          type: integer
+        size:
+          type: integer
+        total:
+          type: integer
+          format: int64
+
+    OccupiedSeatItem:
+      type: object
+      required: [roomId, seatId, source]
+      properties:
+        roomId:
+          type: integer
+          format: int64
+        seatId:
+          type: integer
+          format: int64
+        source:
+          type: string
+          enum: [M1, M2, M3]
+
+    OccupiedSeatsResponse:
+      type: object
+      required: [items, blockedRoomIds]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OccupiedSeatItem'
+        blockedRoomIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+
+    RoomCheckinCodeDTO:
+      type: object
+      required: [roomId, code, validFrom, validUntil]
+      properties:
+        roomId:
+          type: integer
+          format: int64
+        roomName:
+          type: string
+          nullable: true
+        code:
+          type: string
+          pattern: '^\d{6}$'
+          example: '048291'
+        validFrom:
+          type: string
+          format: date-time
+        validUntil:
+          type: string
+          format: date-time
+
+    ReservationCreditDTO:
+      type: object
+      required: [userId, score, weeklyCancels, monthlyNoShows, restricted]
+      properties:
+        userId:
+          type: integer
+          format: int64
+        score:
+          type: integer
+          description: 预约信用展示分（100 分起，按当前周期有效未签到与超限情况换算）
+        weeklyCancels:
+          type: integer
+        monthlyNoShows:
+          type: integer
+        restricted:
+          type: boolean
+        restrictionReason:
+          type: string
+          nullable: true
+        restrictedUntil:
+          type: string
+          format: date-time
+          nullable: true
+
+    RoomStatItem:
+      type: object
+      required: [roomId, roomName, total, checkedIn, cancelled, noShow, checkinRate]
+      properties:
+        roomId:
+          type: integer
+          format: int64
+        roomName:
+          type: string
+        total:
+          type: integer
+          format: int64
+        checkedIn:
+          type: integer
+          format: int64
+        cancelled:
+          type: integer
+          format: int64
+        noShow:
+          type: integer
+          format: int64
+        checkinRate:
+          type: integer
+          minimum: 0
+          maximum: 100
+
+    ReservationStatsResponse:
+      type: object
+      required: [dateFrom, dateTo, items]
+      properties:
+        dateFrom:
+          type: string
+          format: date
+        dateTo:
+          type: string
+          format: date
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoomStatItem'
+
+    ViolationDTO:
+      type: object
+      required: [id, reservationId, studentId, violationType, occurredAt, status, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        reservationId:
+          type: integer
+          format: int64
+        studentId:
+          type: integer
+          format: int64
+        studentName:
+          type: string
+          nullable: true
+        violationType:
+          type: string
+          enum: [NO_SHOW]
+        occurredAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [VALID, REVOKED]
+        correctedBy:
+          type: integer
+          format: int64
+          nullable: true
+        correctedAt:
+          type: string
+          format: date-time
+          nullable: true
+        correctionReason:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    ViolationPageResponse:
+      type: object
+      required: [items, page, size, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ViolationDTO'
+        page:
+          type: integer
+        size:
+          type: integer
+        total:
+          type: integer
+          format: int64
