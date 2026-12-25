@@ -37,3 +37,7 @@
 ## M2-012
 
 ApplicationEvents.recordChange 由业务写事务调用。EventDelivery 每 15 秒领取最多 50 条，使用两分钟租约和尝试序号防止旧执行覆盖新结果。M2EventsTest 需隔离 MySQL 及 M2_TEST_DEMO_DB=true。提交、审批等入口由各功能接入。
+
+## M2-008
+
+ApplicationExpiry 每 30 秒扫描待审批与资源确认中的到期申请，每批 100 条，每条独立事务。以数据库时间、状态和版本执行条件更新。异常回滚并在下轮重试。M2ExpiryTest 在隔离测试库运行。
