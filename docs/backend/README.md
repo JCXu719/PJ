@@ -46,7 +46,7 @@
 | `d-space` | 自习室、座位、开放时段主数据与资源状态流转 | 已实现并有 115 个测试；写接口依赖审计/预约联动端口装配 |
 | `d-notify-audit` | 通知发送与重试、操作审计、内部写入与查询 | 已实现并有 4 个测试 |
 | `m1-seat` | 座位查询、预约、签到、违约与历史 | 仅实现供 M3 使用的 `MaintenanceConstraint` 维修限制服务，预约主流程未实现 |
-| `m2-classroom` | 教室申请、多级审批、占用与释放 | 已接入 M2-001 教师申请资格校验 |
+| `m2-classroom` | 教室申请、多级审批、占用与释放 | 已接入 M2-001 教师申请资格校验和 M2-004 查询 |
 | `m3-repair` | 报修、派单、维修、升级、验收与评价 | 已实现并有 4 个测试 |
 | `app` | 启动类、安全过滤链、健康检查、定时任务与 Mapper 扫描 | 已实现 |
 
@@ -187,7 +187,7 @@ HTTP 请求
 - 工单：`GET/POST /api/v1/repair-orders`、`GET /api/v1/repair-orders/{id}`，以及 `/assign`、`/start`、`/progress`、`/complete`、`/acceptance`、`/acceptor`、`/cancel`、`/evaluation` 状态操作。
 - 辅助：`GET /api/v1/repair-workers`、`GET /api/v1/repair-rooms`、`GET /api/v1/repair-rooms/{id}/seats`、`POST /api/v1/repair-attachments`、`GET /api/v1/repair-orders/{id}/attachments/{attachmentId}`。
 
-M1、M2 尚未提供业务接口。
+M2 提供申请列表和详情查询，M1 预约接口待开发。
 
 ## 7. 统一响应与错误
 
@@ -284,7 +284,7 @@ M1、M2 尚未提供业务接口。
 
 ## 12. 已知缺口与风险
 
-- `m1-seat` 已实现 `MaintenanceConstraint` 维修限制服务，预约主流程待开发。M2 提交路径通过 Spring Security 使用 D-RBAC 当前用户资料和 M2 授权规则，申请持久化与查询待开发。
+- `m1-seat` 已实现 `MaintenanceConstraint` 维修限制服务，预约主流程待开发。M2 提交路径通过 Spring Security 使用 D-RBAC 当前用户资料和 M2 授权规则，M2-004 使用当前请求身份查询，申请持久化待开发。
 - `d-space` 的 8 个写接口依赖 `SpaceAuditPort`（D-A-001）与 `SpaceReservationPort`（M1 预约联动）生产适配器，当前未装配，写操作返回 503；2 个内部快照接口只有 Service 方法，尚未暴露 Controller。
 - `d-notify-audit` 目前只有 M3 实现了 `NotificationRelevance`（手动重发前业务校验）；M1/M2 接入时需补充各自规则；邮件通道需配置 SMTP，否则通知停留在失败记录。
 - `m3-repair` 与 M1 预约主流程、M2 审批流程的联动尚待 M1/M2 落地后联合验证；附件保存在本地目录，部署需挂载持久卷。
@@ -298,7 +298,7 @@ M1、M2 尚未提供业务接口。
 | 模块 | 进展文档 | 当前状态摘要 |
 | --- | --- | --- |
 | M1 座位预约 | [`m1-seat.md`](./m1-seat.md) | 仅有 `MaintenanceConstraint`，预约主流程未实现 |
-| M2 教室预约 | [`m2-classroom.md`](./m2-classroom.md) | 已接入 M2-001，提交与查询待实现 |
+| M2 教室预约 | [`m2-classroom.md`](./m2-classroom.md) | 已接入 M2-001，M2-004 列表及详情已接入，提交待实现 |
 | M3 物业报修 | [`m3-repair.md`](./m3-repair.md) | 已按契约实现全流程与 M1/D 联动，4 个单元测试 + 本地冒烟脚本 |
 | D-RBAC | [`d-rbac.md`](./d-rbac.md) | 身份认证与用户角色管理已实现，52 个测试 |
 | D-Space | [`d-space.md`](./d-space.md) | 主数据管理已实现，115 个测试；写接口待审计/预约联动端口装配 |

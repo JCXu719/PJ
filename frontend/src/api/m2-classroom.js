@@ -1,7 +1,8 @@
 import http from './http'
 
-// 占位接口：M2 契约尚未建立，以下路径为前后端联调的临时约定，
-// 契约确认后需在 docs/api/ 补充文档并同步调整。
+export function getClassroomApplication(id) {
+  return http.get(`/classroom-applications/${id}`)
+}
 
 export function listClassroomApplications(params = {}) {
   return http.get('/classroom-applications', { params })
