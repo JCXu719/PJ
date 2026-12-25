@@ -1,7 +1,6 @@
 import http from './http'
 
-// 占位接口：M2 契约尚未建立，以下路径为前后端联调的临时约定，
-// 契约确认后需在 docs/api/ 补充文档并同步调整。
+// 审批规则配置使用 M2-011 契约，审批流程预览仍待接入。
 
 export function listClassroomApplications(params = {}) {
   return http.get('/classroom-applications', { params })
@@ -23,8 +22,8 @@ export function cancelClassroomApplication(applicationId, payload) {
   return http.post(`/classroom-applications/${applicationId}/cancel`, payload)
 }
 
-export function listApprovalRules() {
-  return http.get('/approval-rules')
+export function listApprovalRules(params = {}) {
+  return http.get('/approval-rules', { params })
 }
 
 export function createApprovalRule(payload) {
@@ -35,8 +34,8 @@ export function updateApprovalRule(ruleId, payload) {
   return http.put(`/approval-rules/${ruleId}`, payload)
 }
 
-export function toggleApprovalRule(ruleId, enabled) {
-  return http.put(`/approval-rules/${ruleId}/status`, { enabled })
+export function toggleApprovalRule(ruleId, enabled, version) {
+  return http.put(`/approval-rules/${ruleId}/status`, { enabled, version })
 }
 
 export function previewApprovalFlow(params = {}) {
