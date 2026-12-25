@@ -33,3 +33,7 @@
 - 实现教室申请、多级审批、驳回、撤销、超时自动撤销、占用/释放及审批规则管理接口。
 - 接入 D 空间主数据、M1 占用与解除链路。
 - 补齐单元测试与集成测试并纳入 CI。
+
+## M2-012
+
+ApplicationEvents.recordChange 由业务写事务调用。EventDelivery 每 15 秒领取最多 50 条，使用两分钟租约和尝试序号防止旧执行覆盖新结果。M2EventsTest 需隔离 MySQL 及 M2_TEST_DEMO_DB=true。提交、审批等入口由各功能接入。
