@@ -29,7 +29,9 @@ export default [
   {
     path: '/classrooms/rules',
     name: 'm2-rules',
-    component: () => import('./views/ApprovalRulesView.vue'),
+    component: import.meta.env.VITE_USE_MOCK === 'false'
+      ? () => import('./views/RuleManagementView.vue')
+      : () => import('./views/ApprovalRulesView.vue'),
     meta: {
       title: '审批规则配置',
       module: 'M2',
