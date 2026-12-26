@@ -135,7 +135,7 @@ import { useAuthStore } from '@/stores/auth'
 import { listRooms, listSeats } from '@/api/d-space'
 import { collectPages } from '@/modules/d-space/model'
 import { todayAt, timeOptions, weekdayLabel } from '@/utils/date'
-import { createBooking, getOccupiedSeatIds, refreshOccupiedSeats } from '@/modules/m1-seat/service'
+import { createBooking, getOccupiedSeatIds, isRoomBlocked, refreshOccupiedSeats } from '@/modules/m1-seat/service'
 
 const router = useRouter()
 const route = useRoute()
@@ -201,6 +201,7 @@ watch([date, start, end], refreshOccupied)
 
 function seatState(seat) {
   if (seat.status !== 'NORMAL') return 'disabled'
+  if (isRoomBlocked(seat.roomId, { date: date.value, start: start.value, end: end.value })) return 'occupied'
   if (occupiedIds(seat.roomId).includes(seat.id)) return 'occupied'
   if (socketOnly.value && !(seat.hasFixedSocket || seat.hasTrackSocket)) return 'hidden'
   return 'available'
@@ -220,6 +221,7 @@ function seatCount(room) {
 }
 
 function availableCount(room) {
+  if (isRoomBlocked(room.id, { date: date.value, start: start.value, end: end.value })) return 0
   const occupied = occupiedIds(room.id)
   return (seatsByRoom.value[room.id] || []).filter((seat) => seat.status === 'NORMAL' && !occupied.includes(seat.id)).length
 }
