@@ -1,10 +1,11 @@
 import { ref } from 'vue'
 import * as api from '@/api/m1-seat'
+import { collectPages } from '@/modules/d-space/model'
 
 const asList = (data) => (Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [])
 
-// 占位接口约定返回 [{ roomId, seatId }]，用于一次性获取时段内全部占用座位。
 const occupiedSeats = ref({})
+const blockedRooms = ref({ range: '', ids: [] })
 const rangeKey = ({ date, start, end }) => `${date}|${start}|${end}`
 
 const pad = (value) => String(value).padStart(2, '0')
@@ -13,8 +14,13 @@ const checkinKey = (roomId, date) => `${roomId}|${dayOf(date)}|${date.getHours()
 const checkinCodes = ref({})
 
 export function getOccupiedSeatIds(scope) {
-  const entry = occupiedSeats.value[scope.roomId]
+  const entry = occupiedSeats.value[String(scope.roomId)]
   return entry && entry.range === rangeKey(scope) ? entry.ids : []
+}
+
+export function isRoomBlocked(roomId, scope) {
+  if (!scope) return false
+  return blockedRooms.value.range === rangeKey(scope) && blockedRooms.value.ids.includes(Number(roomId))
 }
 
 export async function refreshOccupiedSeats(scope) {
@@ -28,6 +34,10 @@ export async function refreshOccupiedSeats(scope) {
     map[key].ids.push(item.seatId)
   }
   occupiedSeats.value = map
+  blockedRooms.value = {
+    range,
+    ids: Array.isArray(data?.blockedRoomIds) ? data.blockedRoomIds.map(Number) : [],
+  }
   return map
 }
 
@@ -37,22 +47,29 @@ export function getCheckinCode(roomId, date = new Date()) {
 
 export async function refreshCheckinCode(roomId, date = new Date()) {
   const key = checkinKey(roomId, date)
-  const data = await api.getRoomCheckinCode(roomId, { date: dayOf(date), hour: date.getHours() })
+  const data = await api.getRoomCheckinCode(roomId)
   const code = data?.code || data?.checkinCode || '------'
   checkinCodes.value = { ...checkinCodes.value, [key]: code }
   return code
 }
 
-export async function listBookings(userId) {
-  return asList(await api.listReservations({ userId }))
+export async function listBookings() {
+  return collectPages((page, size) => api.listReservations({ viewMode: 'SELF', page, size }))
 }
 
 export async function listAllBookings(filters = {}) {
-  return asList(await api.listReservations(filters))
+  return collectPages((page, size) => api.listReservations({ viewMode: 'ADMIN', ...filters, page, size }))
 }
 
 export async function createBooking(payload) {
-  return api.createReservation(payload)
+  return api.createReservation({
+    roomId: payload.roomId,
+    seatId: payload.seatId,
+    date: payload.date,
+    start: payload.start,
+    end: payload.end,
+    requestKey: payload.requestKey,
+  })
 }
 
 export async function cancelBooking(bookingId, reason = '学生主动取消') {
@@ -71,9 +88,13 @@ export async function getCreditInfo(userId) {
   return api.getReservationCredit(userId)
 }
 
-export function getStats(bookingsInRange) {
+export async function getStats(bookingsInRange, range) {
+  if (Array.isArray(range) && range.length === 2 && range[0] && range[1]) {
+    const data = await api.getReservationStats({ dateFrom: range[0], dateTo: range[1] })
+    return asList(data)
+  }
   const map = new Map()
-  for (const booking of bookingsInRange) {
+  for (const booking of bookingsInRange || []) {
     const key = booking.roomId
     if (!map.has(key)) {
       map.set(key, { roomId: key, roomName: booking.roomName, total: 0, checkedIn: 0, cancelled: 0, noShow: 0 })
