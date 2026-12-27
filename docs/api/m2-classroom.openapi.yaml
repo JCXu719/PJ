@@ -375,6 +375,53 @@ paths:
                 message: 未找到申请
                 timestamp: '2026-12-16T09:00:00+08:00'
                 path: /api/v1/classroom-applications/801
+  /api/v1/classroom-applications/{applicationId}/approve:
+    post:
+      tags: [M2 整教室预约与审批]
+      operationId: approveClassroomApplication
+      summary: 多级审批通过（M2-005）
+      description: 仅当前节点对应的授权审批人可操作，禁止自审。末级通过后等待 M1 确认，不直接批准。
+      parameters:
+        - { name: applicationId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, taskId]
+              properties:
+                version: { type: integer, format: int32, minimum: 0 }
+                taskId: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+                opinion: { type: string, nullable: true, maxLength: 500 }
+      responses:
+        '204':
+          description: 已完成本次状态变更，请重新查询进度
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+        '401':
+          description: 登录失效
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 无权操作
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: 申请不存在
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: 状态、版本或时限冲突
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 components:
   securitySchemes:
     bearerAuth:
