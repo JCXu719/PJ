@@ -22,4 +22,12 @@ class M2ActionUnitTest {
         assertThrows(ApiException.class, () -> ApplicationActions.checkAccess(
                 new CurrentUser(103L, "reviewer", List.of(grant)), app, task));
     }
+
+    @Test
+    void rejectionRequiresNonBlankOpinion() {
+        assertThrows(ApiException.class, () -> ApplicationActions.validate(0, "  ", "opinion", true));
+        assertThrows(ApiException.class, () -> ApplicationActions.validate(1, "字".repeat(501), "opinion", true));
+        assertFalse(ApplicationActions.needsRelease(
+                new ApplicationActions.Application(1, 102, 1, 9, "待审批", 0, 1, "未占用")));
+    }
 }
