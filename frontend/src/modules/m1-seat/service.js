@@ -4,6 +4,7 @@ import * as real from './service.real'
 const useMock = import.meta.env.VITE_USE_MOCK !== 'false'
 const impl = useMock ? mock : real
 
+export const isRoomBlocked = (...args) => impl.isRoomBlocked?.(...args) ?? false
 export const getOccupiedSeatIds = (...args) => impl.getOccupiedSeatIds(...args)
 export const refreshOccupiedSeats = (...args) => impl.refreshOccupiedSeats(...args)
 export const getCheckinCode = (...args) => impl.getCheckinCode(...args)

@@ -8,6 +8,15 @@
       </template>
     </PageHeader>
 
+    <el-alert
+      v-if="credit.restricted"
+      type="warning"
+      show-icon
+      :closable="false"
+      class="mb-16"
+      :title="`当前暂停新预约权限：${credit.restrictionReason || '触发暂停规则'}${credit.restrictedUntil ? '，预计恢复时间：' + fmtDateTime(credit.restrictedUntil) : ''}（已有有效预约仍可正常签到）`"
+    />
+
     <div class="metrics-strip">
       <article class="metric">
         <div class="metric-label"><AppIcon name="calendar" size="sm" />待签到</div>
@@ -93,7 +102,8 @@
             <el-input v-model="checkinCode" maxlength="6" placeholder="请输入教室屏幕上的 6 位数字" />
           </el-form-item>
         </el-form>
-        <p class="code-hint">当前签到码：<strong>{{ demoCode }}</strong></p>
+        <p v-if="isMock" class="code-hint">演示签到码：<strong>{{ demoCode }}</strong></p>
+        <p v-else class="code-hint">请查看自习室大屏展示的当前小时 6 位数字签到码并输入</p>
       </div>
       <template #footer>
         <div class="dialog-footer">
@@ -127,6 +137,7 @@ import {
 
 const router = useRouter()
 const auth = useAuthStore()
+const isMock = import.meta.env.VITE_USE_MOCK !== 'false'
 const bookings = ref([])
 const credit = ref({ score: 100, weeklyCancels: 0, monthlyNoShows: 0 })
 const statusFilter = ref('')
@@ -157,10 +168,11 @@ async function openCheckin(booking) {
   activeBooking.value = booking
   checkinCode.value = ''
   checkinVisible.value = true
+  if (!isMock) return
   try {
     await refreshCheckinCode(booking.roomId)
   } catch {
-    // 占位接口未实现时保留占位签到码
+    // Mock 演示环境下读取失败不阻塞弹窗
   }
 }
 

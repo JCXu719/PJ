@@ -58,7 +58,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import SurfaceCard from '@/components/SurfaceCard.vue'
@@ -86,14 +86,19 @@ const rows = computed(() => statsRows.value)
 
 async function load() {
   try {
-    bookings.value = await listAllBookings()
     const [from, to] = range.value
+    if (import.meta.env.VITE_USE_MOCK === 'false') {
+      statsRows.value = await getStats(null, [from, to])
+      return
+    }
+    bookings.value = await listAllBookings()
     const inRange = bookings.value.filter((item) => item.date >= from && item.date <= to)
-    statsRows.value = await getStats(inRange)
+    statsRows.value = await getStats(inRange, [from, to])
   } catch (error) {
     ElMessage.error(error.message || '统计数据加载失败')
   }
 }
 
+watch(range, load)
 onMounted(load)
 </script>

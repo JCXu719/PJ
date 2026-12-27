@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict'
+import { after, beforeEach, test } from 'node:test'
+import { createServer } from 'vite'
+
+process.env.VITE_USE_MOCK = 'false'
+const server = await createServer({
+  server: { middlewareMode: true, ws: false, watch: null },
+  optimizeDeps: { noDiscovery: true, include: [] },
+  appType: 'custom',
+})
+after(() => server.close())
+
+globalThis.localStorage = new Map()
+localStorage.getItem = localStorage.get
+localStorage.setItem = localStorage.set
+
+const load = path => server.ssrLoadModule('/src/' + path)
+const api = await load('api/m1-seat.js')
+const real = await load('modules/m1-seat/service.real.js')
+const http = (await load('api/http.js')).default
+const response = data => ({ status: 200, data })
+
+let calls = []
+beforeEach(() => {
+  calls = []
+  http.defaults.adapter = async config => {
+    calls.push([config.method, config.baseURL + config.url, config.params ?? (config.data ? JSON.parse(config.data) : null)])
+    return response({ items: [], page: 1, size: 100, total: 0 })
+  }
+})
+
+test('全部 11 条 M1 API 路径、方法与参数符合 OpenAPI 契约', async () => {
+  const req = { roomId: 101, seatId: 1001, date: '2026-12-25', start: '09:00', end: '12:00', requestKey: 'k1' }
+  await api.listReservations({ viewMode: 'SELF', page: 1, size: 20 })
+  await api.createReservation(req)
+  await api.cancelReservation(5, { reason: '计划变更' })
+  await api.cancelReservationByAdmin(6, { reason: '检修' })
+  await api.checkinReservation(7, { code: '012345' })
+  await api.listOccupiedSeats({ date: '2026-12-25', start: '09:00', end: '12:00' })
+  await api.getReservationCredit(101)
+  await api.getRoomCheckinCode(101)
+  await api.getReservationStats({ dateFrom: '2026-12-18', dateTo: '2026-12-25' })
+  await api.listViolations({ viewMode: 'ADMIN', page: 1, size: 20 })
+  await api.correctViolation(9, { reason: '误记更正' })
+
+  assert.deepEqual(calls, [
+    ['get', '/api/v1/reservations', { viewMode: 'SELF', page: 1, size: 20 }],
+    ['post', '/api/v1/reservations', req],
+    ['post', '/api/v1/reservations/5/cancel', { reason: '计划变更' }],
+    ['post', '/api/v1/reservations/6/admin-cancel', { reason: '检修' }],
+    ['post', '/api/v1/reservations/7/checkin', { code: '012345' }],
+    ['get', '/api/v1/reservations/occupied-seats', { date: '2026-12-25', start: '09:00', end: '12:00' }],
+    ['get', '/api/v1/reservations/credit', { userId: 101 }],
+    ['get', '/api/v1/rooms/101/checkin-code', null],
+    ['get', '/api/v1/reservations/stats', { dateFrom: '2026-12-18', dateTo: '2026-12-25' }],
+    ['get', '/api/v1/violations', { viewMode: 'ADMIN', page: 1, size: 20 }],
+    ['patch', '/api/v1/violations/9/correct', { reason: '误记更正' }],
+  ])
+})
+
+test('service.real.js 正确区分个人座位占用与整室维修/M2 封锁', async () => {
+  http.defaults.adapter = async () => response({
+    items: [{ roomId: 101, seatId: 1001, source: 'M1' }],
+    blockedRoomIds: [102],
+  })
+  const scope = { date: '2026-12-25', start: '09:00', end: '12:00' }
+  await real.refreshOccupiedSeats(scope)
+  assert.deepEqual(real.getOccupiedSeatIds({ roomId: 101, ...scope }), [1001])
+  assert.equal(real.isRoomBlocked(101, scope), false)
+  assert.equal(real.isRoomBlocked(102, scope), true)
+})
+
+test('service.real.js 预约列表按 viewMode 区分并支持多页收集', async () => {
+  const seen = []
+  http.defaults.adapter = async config => {
+    seen.push(config.params)
+    const p = config.params.page
+    return response({ items: [{ id: p }], page: p, size: 1, total: 2 })
+  }
+  const selfItems = await real.listBookings()
+  assert.deepEqual(selfItems.map(i => i.id), [1, 2])
+  assert.equal(seen[0].viewMode, 'SELF')
+
+  const adminItems = await real.listAllBookings({ roomId: 101 })
+  assert.deepEqual(adminItems.map(i => i.id), [1, 2])
+  assert.equal(seen[2].viewMode, 'ADMIN')
+  assert.equal(seen[2].roomId, 101)
+})
+
+test('service.real.js 签到码保留前导零且统计接口直连服务端聚合', async () => {
+  http.defaults.adapter = async config => {
+    if (config.url === '/rooms/101/checkin-code') {
+      return response({ roomId: 101, code: '003819' })
+    }
+    if (config.url === '/reservations/stats') {
+      assert.deepEqual(config.params, { dateFrom: '2026-12-18', dateTo: '2026-12-25' })
+      return response({ items: [{ roomId: 101, roomName: '一教 A101', total: 4, checkedIn: 3, cancelled: 1, noShow: 0, checkinRate: 75 }] })
+    }
+    return response({})
+  }
+  const now = new Date('2026-12-24T09:10:00+08:00')
+  const code = await real.refreshCheckinCode(101, now)
+  assert.equal(code, '003819')
+  assert.equal(real.getCheckinCode(101, now), '003819')
+
+  const stats = await real.getStats(null, ['2026-12-18', '2026-12-25'])
+  assert.equal(stats.length, 1)
+  assert.equal(stats[0].checkinRate, 75)
+})
