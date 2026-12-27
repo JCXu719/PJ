@@ -112,4 +112,51 @@ class M2ActionTest {
         act("approver01", "reject", FIRST.replace("同意", "时段不合适")).andExpect(status().isNoContent());
         assertEquals("释放", db.queryForObject("SELECT desired_state FROM m2_resource_sync WHERE application_id=901", String.class));
     }
+
+    private static final String CANCEL = "{\"version\":0,\"reason\":\"会议取消\"}";
+
+    @Test
+    void cancelsPendingOnlyOnceAndRejectsStaleApproval() throws Exception {
+        act("teacher01", "cancel", CANCEL.replace("会议取消", "  ")).andExpect(status().isBadRequest());
+        act("student01", "cancel", CANCEL).andExpect(status().isForbidden());
+        act("teacher01", "cancel", CANCEL.replace(":0", ":1")).andExpect(status().isConflict());
+        act("teacher01", "cancel", CANCEL).andExpect(status().isNoContent());
+        act("teacher01", "cancel", CANCEL).andExpect(status().isConflict());
+        act("approver01", "approve", FIRST).andExpect(status().isConflict());
+        assertEquals("已撤销", state());
+        assertEquals(0, syncs());
+        assertEquals(2, db.queryForObject(
+                "SELECT COUNT(*) FROM m2_approval_task WHERE application_id=901 AND status='已关闭'", Integer.class));
+        assertEquals("会议取消", db.queryForObject(
+                "SELECT detail FROM m2_application_log WHERE application_id=901 AND operator_id=102", String.class));
+    }
+
+    @Test
+    void supersedesOccupancyWhenCancelledDuringConfirmation() throws Exception {
+        act("approver01", "approve", FIRST).andExpect(status().isNoContent());
+        act("classroom01", "approve", FIRST.replace("911", "912").replace(":0", ":1"))
+                .andExpect(status().isNoContent());
+        act("teacher01", "cancel", CANCEL.replace(":0", ":2")).andExpect(status().isNoContent());
+        assertEquals(2, syncs());
+        assertEquals("已过时", db.queryForObject(
+                "SELECT status FROM m2_resource_sync WHERE application_id=901 AND desired_state='占用'", String.class));
+        assertEquals(2L, db.queryForObject(
+                "SELECT resource_revision FROM m2_resource_sync WHERE application_id=901 AND desired_state='释放'", Long.class));
+        assertEquals("释放处理中", db.queryForObject(
+                "SELECT resource_status FROM m2_classroom_application WHERE id=901", String.class));
+    }
+
+    @Test
+    void approvedCancellationStopsAtStartTime() throws Exception {
+        db.update("""
+                UPDATE m2_classroom_application SET status='已批准',current_step_no=NULL,approved_at=NOW(),
+                  created_at=NOW()-INTERVAL 1 DAY,deadline_at=NOW(),start_at=NOW(),resource_status='已占用' WHERE id=901
+                """);
+        act("teacher01", "cancel", CANCEL).andExpect(status().isConflict());
+        assertEquals("已批准", state());
+        db.update("UPDATE m2_classroom_application SET start_at=NOW()+INTERVAL 1 DAY WHERE id=901");
+        act("teacher01", "cancel", CANCEL).andExpect(status().isNoContent());
+        assertEquals("已撤销", state());
+        assertEquals(1, syncs());
+    }
 }

@@ -167,4 +167,28 @@ public class ApplicationActions {
                 FROM m2_classroom_application WHERE id=?
                 """, id);
     }
+
+    public record Cancellation(Integer version, String reason) {}
+
+    static void checkOwner(CurrentUser user, Application app) {
+        if (!user.hasRole("TEACHER") || user.id() != app.owner()) throw ApiException.forbidden();
+    }
+
+    @Transactional
+    public void cancel(CurrentUser user, long id, Cancellation input) {
+        validate(input.version(), input.reason(), "reason", true);
+        Application app = lock(id);
+        checkOwner(user, app);
+        String reason = input.reason().strip();
+        boolean release = needsRelease(app);
+        if (db.update("""
+                UPDATE m2_classroom_application SET status='已撤销',current_step_no=NULL,closed_at=NOW(),
+                  close_reason=?,version=version+1,updated_at=NOW(),resource_revision=resource_revision+?,
+                  resource_status=IF(?,'释放处理中',resource_status)
+                WHERE id=? AND applicant_id=? AND version=? AND start_at>NOW()
+                  AND status IN ('待审批','资源确认中','已批准')
+                """, reason, release ? 1 : 0, release, id, user.id(), input.version()) != 1) throw changed();
+        closeOutstanding(id, release);
+        record(app, null, user.id(), "主动撤销", "已撤销", reason);
+    }
 }
