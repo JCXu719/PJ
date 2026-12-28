@@ -34,14 +34,6 @@
 - 接入 D 空间主数据、M1 占用与解除链路。
 - 补齐单元测试与集成测试并纳入 CI。
 
-## M2-005 多级审批通过
+## M2-012
 
-POST /api/v1/classroom-applications/{applicationId}/approve。成功返回 204，重复操作或旧版本返回 409。M2ActionTest 使用隔离数据库和真实 JWT。
-
-## M2-006 审批驳回
-
-POST /api/v1/classroom-applications/{applicationId}/reject。成功返回 204，重复操作或旧版本返回 409。M2ActionTest 使用隔离数据库和真实 JWT。
-
-## M2-007 撤销本人申请
-
-POST /api/v1/classroom-applications/{applicationId}/cancel。成功返回 204，重复操作或旧版本返回 409。M2ActionTest 使用隔离数据库和真实 JWT。
+ApplicationEvents.recordChange 由业务写事务调用。EventDelivery 每 15 秒领取最多 50 条，使用两分钟租约和尝试序号防止旧执行覆盖新结果。M2EventsTest 需隔离 MySQL 及 M2_TEST_DEMO_DB=true。提交、审批等入口由各功能接入。
