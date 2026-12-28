@@ -1,6 +1,10 @@
 <template>
   <div>
-    <PageHeader eyebrow="M1 自习座位预约 · 管理" title="预约管理" />
+    <PageHeader eyebrow="M1 自习座位预约 · 管理" title="预约管理">
+      <template #actions>
+        <ViolationRecords admin :bookings="bookings" @refresh="load" />
+      </template>
+    </PageHeader>
 
     <SurfaceCard title="预约查询" icon="clipboard" flush>
       <template #extra>
@@ -16,7 +20,7 @@
           <el-option label="已签到" value="CHECKED_IN" />
           <el-option label="已完成" value="COMPLETED" />
           <el-option label="已取消" value="CANCELLED" />
-          <el-option label="已违约" value="NO_SHOW" />
+          <el-option label="未签到取消" value="NO_SHOW" />
         </el-select>
         <el-date-picker v-model="date" type="date" value-format="YYYY-MM-DD" placeholder="全部日期" clearable />
         <div class="filter-bar-spacer" />
@@ -34,7 +38,7 @@
           <template #default="{ row }">{{ row.date }} {{ row.start }}-{{ row.end }}</template>
         </el-table-column>
         <el-table-column label="状态" width="100">
-          <template #default="{ row }"><StatusTag :status="row.status" /></template>
+          <template #default="{ row }"><StatusTag :status="row.status" :label="row.status === 'NO_SHOW' ? '未签到取消' : ''" /></template>
         </el-table-column>
         <el-table-column label="签到时间" width="170">
           <template #default="{ row }">{{ row.checkinAt ? fmtDateTime(row.checkinAt) : '—' }}</template>
@@ -58,6 +62,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import ViolationRecords from './ViolationRecords.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import SurfaceCard from '@/components/SurfaceCard.vue'
 import StatusTag from '@/components/StatusTag.vue'

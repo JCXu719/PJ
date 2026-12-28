@@ -203,3 +203,66 @@ test('维修接口异常时运营工作台仍显示审计且不请求审批队�
   assert.equal(view.auditLogs[0].id, 17)
   assert.deepEqual(view.warnings, ['维修调度：数据暂不可用'])
 })
+
+async function violationView(t, roleCode) {
+  const { createPinia } = await import('pinia')
+  const { createRenderer, ssrContextKey } = await import('vue')
+  const pinia = createPinia()
+  const { useAuthStore } = await load('stores/auth.js')
+  useAuthStore(pinia).user = { id: 101, roles: [{ roleCode }] }
+  const page = (await load('modules/m1-seat/views/ViolationRecords.vue')).default
+  const renderer = createRenderer({ createComment: () => ({}), insert() {}, remove() {}, parentNode() {} })
+  const app = renderer.createApp({ ...page, render: () => null }, { bookings: [], admin: roleCode !== 'STUDENT' })
+  app.use(pinia)
+  app.provide(ssrContextKey, {})
+  app.mount({})
+  t.after(() => app.unmount())
+  return app._instance.setupState
+}
+
+test('学生违约查询只使用 SELF，分页不传指定学生 ID', async t => {
+  const view = await violationView(t, 'STUDENT')
+  await view.open()
+  view.student = '999'
+  view.status = 'REVOKED'
+  await view.search()
+  assert.deepEqual(calls[1], ['get', '/api/v1/violations', { viewMode: 'SELF', status: 'REVOKED', page: 1, size: 10 }])
+  assert.equal(view.canCorrect({ status: 'VALID' }), false)
+})
+
+test('管理员筛选违约时按学生 ID 和状态查询，禁止普通管理角色更正', async t => {
+  for (const role of ['CLASSROOM_ADMIN', 'OPERATION_ADMIN']) {
+    const view = await violationView(t, role)
+    view.student = '201'
+    view.status = 'VALID'
+    await view.search()
+    assert.deepEqual(calls.at(-1)[2], { viewMode: 'ADMIN', studentId: 201, status: 'VALID', page: 1, size: 10 })
+    assert.equal(view.canCorrect({ status: 'VALID' }), false)
+  }
+})
+
+test('超级管理员提交更正原因后刷新列表，已撤销记录不可重复更正', async t => {
+  const { ElMessageBox, ElMessage } = await import('element-plus')
+  const view = await violationView(t, 'SUPER_ADMIN')
+  assert.notEqual(view.validateReason('   '), true)
+  assert.notEqual(view.validateReason('核'.repeat(256)), true)
+  assert.equal(view.validateReason('核'.repeat(255)), true)
+  t.mock.method(ElMessageBox, 'prompt', async () => ({ value: ' 设备故障 ' }))
+  t.mock.method(ElMessage, 'success', () => {})
+  await view.open()
+  const record = { id: 9, reservationId: 30, studentId: 101, status: 'VALID' }
+  await view.correct(record)
+  await view.correct({ ...record, status: 'REVOKED' })
+  assert.deepEqual(calls.map(c => c[0]), ['get', 'patch', 'get'])
+  assert.deepEqual(calls[1], ['patch', '/api/v1/violations/9/correct', { reason: '设备故障' }])
+})
+
+test('只剩一条有效记录的末页在更正后回退到上一页', async t => {
+  const view = await violationView(t, 'SUPER_ADMIN')
+  http.defaults.adapter = async ({ params }) => response({
+    items: params.page === 1 ? [{ id: 1, status: 'VALID' }] : [], total: 10,
+  })
+  await view.load(2)
+  assert.equal(view.page, 1)
+  assert.equal(view.items[0].id, 1)
+})

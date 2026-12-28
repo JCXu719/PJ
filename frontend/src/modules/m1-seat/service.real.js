@@ -113,3 +113,11 @@ export async function getStats(bookingsInRange, range) {
     checkinRate: row.total ? Math.round((row.checkedIn / row.total) * 100) : 0,
   }))
 }
+
+export function listViolations(params) {
+  return api.listViolations(params)
+}
+
+export function correctViolation(id, reason) {
+  return api.correctViolation(id, { reason })
+}

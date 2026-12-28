@@ -196,7 +196,7 @@ public class M1CheckinAndStatsService {
         int remaining = store.countMonthlyValidViolations(
                 row.studentId(), monthStart.atStartOfDay(), monthStart.plusMonths(1).atStartOfDay());
         if (remaining < 3) {
-            store.revokeMonthlyRestriction(row.studentId(), monthStart, user.id(), now, "违约误记更正：" + reason);
+            store.revokeMonthlyRestriction(row.studentId(), monthStart, user.id(), now, reason);
         }
 
         if (notifyService.isPresent()) {

@@ -1,3 +1,4 @@
+import { campusClock } from './bookingHours'
 import { todayAt } from '@/utils/date'
 
 // 演示数据层：M1 接口契约尚未建立，这里用本地内存数据模拟服务端行为。
@@ -250,7 +251,9 @@ export async function getCreditInfo(userId = 101) {
   const weeklyCancels = bookings.filter(
     (item) => item.userId === userId && item.cancelledAt && now - new Date(item.cancelledAt).getTime() < 7 * 86400000,
   ).length
-  const monthlyNoShows = bookings.filter((item) => item.userId === userId && item.status === 'NO_SHOW').length
+  const month = campusClock().dates[0].slice(0, 7)
+  const monthlyNoShows = violations.filter(v => v.studentId === userId && v.status === 'VALID'
+    && campusClock(new Date(v.occurredAt)).dates[0].startsWith(month)).length
   return {
     score: Math.max(60, 100 - weeklyCancels * 5 - monthlyNoShows * 10),
     weeklyCancels,
@@ -277,4 +280,23 @@ export async function getStats(bookingsInRange) {
     ...row,
     checkinRate: row.total ? Math.round((row.checkedIn / row.total) * 100) : 0,
   }))
+}
+
+const violations = bookings.filter(b => b.status === 'NO_SHOW').map(b => ({
+  id: b.id, reservationId: b.id, studentId: b.userId, studentName: b.userName,
+  occurredAt: new Date(toDate(b.date, b.start).getTime() + 900000).toISOString(),
+  violationType: 'NO_SHOW', status: 'VALID',
+}))
+
+export async function listViolations({ viewMode, status, studentId, page, size }, actor) {
+  const id = viewMode === 'SELF' ? actor.id : studentId
+  const matches = violations.filter(v => (!id || v.studentId === id) && (!status || v.status === status))
+  return { items: clone(matches.slice((page - 1) * size, page * size)), total: matches.length, page, size }
+}
+
+export async function correctViolation(id, reason, actor) {
+  const row = violations.find(v => v.id === id)
+  if (actor.roles[0]?.roleCode !== 'SUPER_ADMIN' || row?.status !== 'VALID') throw new Error('无法更正该记录')
+  Object.assign(row, { status: 'REVOKED', correctionReason: reason, correctedAt: new Date().toISOString(), correctedBy: actor.id })
+  return clone(row)
 }
