@@ -142,7 +142,7 @@ views/ → modules/<module>/service.js（按 VITE_USE_MOCK 选择实现）
 - 页面只导入 `service.js`，不得直接导入 `service.mock.js` 或 `service.real.js`。
 - `service.js` 只做转发，不写业务逻辑。
 - 两种实现必须保持相同的函数签名、返回结构和状态枚举，保证切换模式时页面无感知。
-- M3 已建立 OpenAPI 契约（`docs/api/module-M3-repair.openapi.yaml`）并完成后端实现，`service.real.js` 已接入真实维修接口与 D 通知审计；M1、M2 的契约尚未建立，接口路径仍是联调占位约定，真实模式不可用。
+- M3 已建立 OpenAPI 契约（`docs/api/module-M3-repair.openapi.yaml`）并完成后端实现，`service.real.js` 已接入真实维修接口与 D 通知审计；M2 已接入申请和审批进度查询，M1 预约仍待接入。
 - M1–M3 中涉及空间与座位查询的页面复用 `src/api/d-space.js` 按契约读取真实主数据（管理视角需传 `viewMode=ADMIN`，并注意分页收集完整列表）。
 
 ## 7. 页面与角色对照
@@ -200,7 +200,7 @@ views/ → modules/<module>/service.js（按 VITE_USE_MOCK 选择实现）
 | 模块 | 进展文档 | 当前状态摘要 |
 | --- | --- | --- |
 | M1 座位预约 | [`m1-seat.md`](./m1-seat.md) | 5 个页面雏形完成，仅 mock/演示数据；真实接口为占位路径 |
-| M2 教室预约 | [`m2-classroom.md`](./m2-classroom.md) | 4 个页面雏形完成，仅 mock/演示数据；真实接口为占位路径 |
+| M2 教室预约 | [`m2-classroom.md`](./m2-classroom.md) | 真实模式接入我的申请与审批中心查询，写操作待开发 |
 | M3 物业报修 | [`m3-repair.md`](./m3-repair.md) | 5 个页面完成，已接入真实 M3 后端与 D 通知审计，保留 mock 演示 |
 | D-RBAC | [`d-rbac.md`](./d-rbac.md) | 登录/注册/个人中心/用户与角色管理已接入真实后端 |
 | D-Space | [`d-space.md`](./d-space.md) | 自习室与座位管理页已接入真实接口，20 条自动化测试；写接口受跨模块端口未装配影响 |

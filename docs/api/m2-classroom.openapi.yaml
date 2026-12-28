@@ -156,7 +156,7 @@ paths:
         - M2 整教室预约与审批
       summary: 分页查询申请（M2-004）
       operationId: listClassroomApplications
-      description: mine 仅查本人，approval 仅允许审批员和管理员查询授权范围。先限制数据范围，再筛选、计数和分页。按创建时间和申请 ID 降序。时间范围按预约区间相交筛选，同时指定时 from
+      description: mine 限教师，approval 限院系审批员和教室管理员。TEACHER 仅查本人申请，DEPARTMENT_APPROVER 按申请院系、CLASSROOM_ADMIN 按教室匹配各自的授权。两类审批角色的 GLOBAL 授权覆盖全部申请。其他角色不授予查询权限。先限制数据范围，再筛选、计数和分页。按创建时间和申请 ID 降序。时间范围按预约区间相交筛选，同时指定时 from
         必须早于 to。
       parameters:
         - name: view
@@ -276,7 +276,7 @@ paths:
         - M2 整教室预约与审批
       summary: 查询申请详情和审批进度（M2-004）
       operationId: getClassroomApplication
-      description: 申请人限本人，审批员和管理员限当前授权范围。节点按 stepNo 升序返回提交时快照及处理结果。末级通过后进入 RESOURCE_CONFIRMING，M1 确认占用才进入 APPROVED。网络超时保持确认中，明确冲突进入
+      description: TEACHER 仅查本人申请，DEPARTMENT_APPROVER 按申请院系、CLASSROOM_ADMIN 按教室匹配各自的授权。两类审批角色的 GLOBAL 授权覆盖全部申请。其他角色不授予查询权限。多角色取可见范围并集。节点按 stepNo 升序返回提交时快照及处理结果。末级通过后进入 RESOURCE_CONFIRMING，M1 确认占用才进入 APPROVED。网络超时保持确认中，明确冲突进入
         RESOURCE_CONFLICT。
       parameters:
         - name: applicationId
