@@ -30,6 +30,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -252,6 +254,18 @@ public class RoomService {
     public Set<Long> getInternalRoomIdsForDepartments(Set<Long> ids) {
         if (ids == null || ids.isEmpty()) return Set.of();
         return Set.copyOf(rooms.idsInDepartments(ids));
+    }
+
+    // 与房间、座位状态变更共用父行锁，持有至调用方事务结束。
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockForReservation(long roomId) {
+        Room room = rooms.findByIdForUpdate(roomId);
+        if (room == null) {
+            throw ApiException.notFound("ROOM_NOT_FOUND", "未找到指定的空间记录");
+        }
+        if (room.getStatus() != ResourceStatus.NORMAL) {
+            throw ApiException.conflict("RESOURCE_UNAVAILABLE", "目标自习室当前不可预约");
+        }
     }
 
     // 仅供服务间鉴权后的内部入口使用。快照保留院系 ID，不跨模块查询展示名称。

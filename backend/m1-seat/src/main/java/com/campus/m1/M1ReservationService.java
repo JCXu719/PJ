@@ -34,6 +34,7 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -123,13 +124,15 @@ public class M1ReservationService {
         return new OccupiedSeatsResponse(items, List.copyOf(blockedRooms));
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ReservationDTO create(CurrentUser user, CreateReservationRequest request) {
         M1Access.requireStudent(user);
         String requestKey = (request.requestKey() == null || request.requestKey().isBlank())
                 ? UUID.randomUUID().toString()
                 : request.requestKey().trim();
 
+        // M1-002：学生 → 房间 → 占用与预约。等待房间锁后需读取最新已提交的座位状态。
+        accounts.lockForReservation(user.id());
         ReservationRow existing = store.findReservationByRequestKey(requestKey);
         if (existing != null) {
             if (existing.studentId() != user.id()) {
@@ -138,6 +141,7 @@ public class M1ReservationService {
             return toDto(existing);
         }
 
+        roomService.lockForReservation(request.roomId());
         LocalDateTime now = now();
         LocalDate today = now.toLocalDate();
         if (request.date().isBefore(today) || request.date().isAfter(today.plusDays(2))) {
@@ -200,7 +204,13 @@ public class M1ReservationService {
             throw ApiException.conflict("STUDENT_TIME_CONFLICT", "您在该时段已有其他有效座位预约");
         }
 
-        long id = store.insertReservation(requestKey, user.id(), room.id(), seat.id(), startAt, endAt);
+        long id;
+        try {
+            id = store.insertReservation(requestKey, user.id(), room.id(), seat.id(), startAt, endAt);
+        } catch (org.springframework.dao.DuplicateKeyException duplicate) {
+            // 不同学生可在不同房间同时提交同一个请求标识，由唯一键裁决。
+            throw ApiException.conflict("IDEMPOTENCY_CONFLICT", "同一请求标识已被其他用户使用");
+        }
         store.insertSeatConstraint(room.id(), seat.id(), "M1", Long.toString(id), startAt, endAt);
 
         // M1-008: 创建时距开始不足 15 分钟，立即发送预约提醒（发送失败不阻塞预约创建）

@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -45,12 +46,13 @@ public class ClassroomOccupationService {
         this.clock = clock;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public OccupationResult occupyRoom(
             String applicationId, long roomId, LocalDateTime startTime, LocalDateTime endTime, long operatorId) {
         if (applicationId == null || applicationId.isBlank() || startTime == null || endTime == null || !endTime.isAfter(startTime)) {
             throw ApiException.badRequest("INVALID_ARGUMENT", "整教室占用参数不完整或时段不合法");
         }
+        roomService.lockForReservation(roomId);
         LocalDateTime now = LocalDateTime.now(clock).withNano(0);
         List<ReservationRow> overlapping = store.lockOverlappingRoomReservations(roomId, startTime, endTime);
         boolean hasCheckedIn = overlapping.stream().anyMatch(r -> "CHECKED_IN".equals(r.status()));

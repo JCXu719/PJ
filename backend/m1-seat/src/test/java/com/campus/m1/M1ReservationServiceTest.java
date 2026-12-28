@@ -67,6 +67,11 @@ class M1ReservationServiceTest {
 
         ReservationDTO dto = service.create(student, req);
 
+        var order = inOrder(accounts, store, roomService, seatService);
+        order.verify(accounts).lockForReservation(101L);
+        order.verify(store).findReservationByRequestKey("req-001");
+        order.verify(roomService).lockForReservation(10L);
+        order.verify(seatService).getInternalSeatSnapshot(100L);
         assertEquals(55L, dto.id());
         assertEquals("PENDING_CHECKIN", dto.status());
         assertEquals("09:00", dto.start());
@@ -122,6 +127,7 @@ class M1ReservationServiceTest {
 
         ReservationDTO dto = service.create(student, new CreateReservationRequest(10L, 100L, today, "09:00", "11:00", "dup-key"));
         assertEquals(77L, dto.id());
+        verify(roomService, never()).lockForReservation(anyLong());
         verify(store, never()).insertReservation(any(), anyLong(), anyLong(), anyLong(), any(), any());
     }
 
