@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
+import ApplicationActions from './ApplicationActions.vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { getClassroomApplication, listClassroomApplications } from '@/api/m2-classroom'
@@ -115,6 +116,8 @@ watch(approval, reset, { immediate: true })
             <p v-if="task.opinion">{{ task.opinion }}</p>
           </el-timeline-item>
         </el-timeline>
+        <ApplicationActions :key="detail.applicationId + '-' + detail.version" :detail="detail" :approval="approval"
+          @refresh="visible = false; search(page)" />
       </div>
     </el-dialog>
   </section>
