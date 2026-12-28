@@ -90,4 +90,26 @@ class M2ActionTest {
         assertEquals("待审批", state());
         assertEquals(0, syncs());
     }
+
+    @Test
+    void rejectsOnlyCurrentTaskAndClosesLaterTasks() throws Exception {
+        act("approver01", "reject", FIRST.replace("同意", "  ")).andExpect(status().isBadRequest());
+        act("classroom01", "reject", FIRST).andExpect(status().isForbidden());
+        String body = FIRST.replace("同意", "资料不全");
+        act("approver01", "reject", body).andExpect(status().isNoContent());
+        act("approver01", "reject", body).andExpect(status().isConflict());
+        assertEquals("已驳回", state());
+        assertEquals("资料不全", db.queryForObject(
+                "SELECT opinion FROM m2_approval_task WHERE id=911 AND status='已驳回' AND operator_id=103", String.class));
+        assertEquals("已关闭", db.queryForObject("SELECT status FROM m2_approval_task WHERE id=912", String.class));
+        assertEquals(0, syncs());
+        assertEquals(2, db.queryForObject("SELECT COUNT(*) FROM m2_event_outbox WHERE application_id=901", Integer.class));
+    }
+
+    @Test
+    void rejectionQueuesCleanupIfOccupancyIsUncertain() throws Exception {
+        db.update("UPDATE m2_classroom_application SET resource_status='同步失败' WHERE id=901");
+        act("approver01", "reject", FIRST.replace("同意", "时段不合适")).andExpect(status().isNoContent());
+        assertEquals("释放", db.queryForObject("SELECT desired_state FROM m2_resource_sync WHERE application_id=901", String.class));
+    }
 }

@@ -20,4 +20,11 @@ public class ApplicationActionController {
                         @RequestBody ApplicationActions.Decision input) {
         actions.approve(user, ApplicationQuery.positive(id, "applicationId"), input);
     }
+
+    @PostMapping("/reject")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void reject(@AuthenticationPrincipal CurrentUser user, @PathVariable("id") String id,
+                       @RequestBody ApplicationActions.Decision input) {
+        actions.reject(user, ApplicationQuery.positive(id, "applicationId"), input);
+    }
 }

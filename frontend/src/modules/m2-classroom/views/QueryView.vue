@@ -102,7 +102,7 @@ watch(approval, reset, { immediate: true })
       </el-table-column>
     </el-table>
     <el-pagination layout="total, prev, pager, next" :total="total" :current-page="page" :page-size="20" @current-change="search" />
-    <el-dialog v-model="visible" title="申请详情与审批记录" width="min(92vw, 600px)">
+    <el-dialog v-model="visible" destroy-on-close title="申请详情与审批记录" width="min(92vw, 600px)">
       <div v-if="detail">
         <strong>{{ detail.applicationNo }} · {{ states[detail.status] }}</strong>
         <p>教室 {{ detail.roomId }} · {{ detail.organizationName }} · {{ detail.participantCount }} 人</p>
