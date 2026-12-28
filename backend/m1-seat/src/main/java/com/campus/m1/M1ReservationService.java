@@ -89,15 +89,9 @@ public class M1ReservationService {
         Set<Long> allowedRooms = null;
         if (viewMode == ViewMode.ADMIN) {
             var scope = M1Access.requireAdminScope(user);
-            if (!scope.global()) {
-                allowedRooms = scope.roomIds();
-                if (roomId != null) {
-                    RoomDetailDTO room = safeRoom(roomId);
-                    if (room == null || !scope.allowsRoom(roomId, room.departmentId())) {
-                        throw ApiException.forbidden();
-                    }
-                    allowedRooms = Set.of(roomId);
-                }
+            allowedRooms = scope.allowedRoomIds(roomService);
+            if (roomId != null && allowedRooms != null && !allowedRooms.contains(roomId)) {
+                throw ApiException.forbidden();
             }
         } else {
             studentFilter = user.id();

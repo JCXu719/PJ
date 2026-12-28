@@ -64,7 +64,7 @@ import StatusTag from '@/components/StatusTag.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { fmtDateTime } from '@/utils/date'
 import { listRooms } from '@/api/d-space'
-import { collectPages } from '@/modules/d-space/model'
+import { collectPages, hasGlobalAccess } from '@/modules/d-space/model'
 import { cancelByAdmin, listAllBookings } from '@/modules/m1-seat/service'
 import { useAuthStore } from '@/stores/auth'
 
@@ -86,7 +86,13 @@ async function load() {
   loading.value = true
   try {
     bookings.value = await listAllBookings()
-    if (!rooms.value.length) {
+    // D-Space 的 ADMIN 接口不接受 GLOBAL / DEPARTMENT 教室管理员。
+    // 仅用已授权预约构造筛选项，也能保留历史预约对应的空间。
+    if (!hasGlobalAccess(auth.user?.roles)) {
+      rooms.value = Array.from(new Map(bookings.value.map(b =>
+        [b.roomId, { id: b.roomId, roomName: b.roomName }],
+      )).values())
+    } else if (!rooms.value.length) {
       rooms.value = await collectPages((page, size) => listRooms({ viewMode: 'ADMIN', page, size }))
     }
   } catch (error) {
@@ -103,15 +109,15 @@ async function cancel(booking) {
       confirmButtonText: '确认取消',
       cancelButtonText: '返回',
     })
-    if (!value) {
+    if (!value?.trim()) {
       ElMessage.warning('必须填写取消原因')
       return
     }
-    await cancelByAdmin(booking.id, value)
-    ElMessage.success('预约已取消并通知学生')
+    await cancelByAdmin(booking.id, value.trim())
+    ElMessage.success('预约已取消，通知发送结果请以通知记录为准')
     await load()
   } catch (error) {
-    if (error !== 'cancel') ElMessage.error(error.message || '取消失败')
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(error.message || '取消失败')
   }
 }
 

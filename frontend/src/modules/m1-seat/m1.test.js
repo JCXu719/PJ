@@ -1,3 +1,4 @@
+import routes from './routes.js'
 import assert from 'node:assert/strict'
 import { after, beforeEach, test } from 'node:test'
 import { campusClock, choices, windows } from './bookingHours.js'
@@ -153,4 +154,52 @@ test('慢响应不得覆盖后来选择的时段占用和整室限制', async ()
   await old
   assert.deepEqual(real.getOccupiedSeatIds(current), [30])
   assert.equal(real.isRoomBlocked(11, current), true)
+})
+
+test('签到码页沿用预约管理角色白名单，学生仍可从我的预约签到', () => {
+  const roles = path => routes.find(route => route.path === path).meta.roles
+  assert.deepEqual(roles('/checkin-code'), ['CLASSROOM_ADMIN', 'OPERATION_ADMIN', 'SUPER_ADMIN'])
+  assert.deepEqual(roles('/bookings'), ['STUDENT'])
+})
+
+async function dashboard(t, roleCode) {
+  const { createPinia } = await import('pinia')
+  const { createRenderer, ssrContextKey } = await import('vue')
+  const { createRouter, createMemoryHistory } = await import('vue-router')
+  const pinia = createPinia()
+  const { useAuthStore } = await load('stores/auth.js')
+  useAuthStore(pinia).user = { roles: [{ roleCode }] }
+  const routes = []
+  for (const mod of ['m2-classroom', 'm3-repair', 'd-notify-audit']) {
+    routes.push(...(await load('modules/' + mod + '/routes.js')).default)
+  }
+  const router = createRouter({ history: createMemoryHistory(), routes })
+  const page = (await load('views/admin/AdminDashboardView.vue')).default
+  const renderer = createRenderer({ createComment: () => ({}), insert() {}, remove() {}, parentNode() {} })
+  const app = renderer.createApp({ ...page, render: () => null })
+  app.use(pinia)
+  app.use(router)
+  app.provide(ssrContextKey, {})
+  app.mount({})
+  t.after(() => app.unmount())
+  await new Promise(resolve => setImmediate(resolve))
+  return app._instance.setupState
+}
+
+test('教室管理员工作台不发起审计或维修派单查询', async t => {
+  const view = await dashboard(t, 'CLASSROOM_ADMIN')
+  assert.equal(view.canApprove, true)
+  assert.deepEqual(calls.map(c => c[1]), ['/api/v1/classroom-applications'])
+})
+
+test('维修接口异常时运营工作台仍显示审计且不请求审批队列', async t => {
+  http.defaults.adapter = async config => {
+    calls.push(config.url)
+    if (config.url === '/repair-orders') throw new Error('unavailable')
+    return response({ items: [{ id: 17 }] })
+  }
+  const view = await dashboard(t, 'OPERATION_ADMIN')
+  assert.deepEqual(calls.sort(), ['/audit-logs', '/repair-orders'])
+  assert.equal(view.auditLogs[0].id, 17)
+  assert.deepEqual(view.warnings, ['维修调度：数据暂不可用'])
 })

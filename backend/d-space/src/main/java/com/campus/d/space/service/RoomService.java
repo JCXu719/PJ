@@ -248,6 +248,12 @@ public class RoomService {
         });
     }
 
+    // 仅供已鉴权的内部服务展开授权范围，保留历史预约涉及的停用、注销空间。
+    public Set<Long> getInternalRoomIdsForDepartments(Set<Long> ids) {
+        if (ids == null || ids.isEmpty()) return Set.of();
+        return Set.copyOf(rooms.idsInDepartments(ids));
+    }
+
     // 仅供服务间鉴权后的内部入口使用。快照保留院系 ID，不跨模块查询展示名称。
     public RoomDetailDTO getInternalRoomSnapshot(Long roomId) {
         return readOnly.execute(tx -> detail(findRoom(roomId), Map.of()));

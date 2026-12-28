@@ -3,6 +3,11 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.campus.d.space.mapper.RoomMapper">
 
+    <select id="idsInDepartments" resultType="java.lang.Long">
+        SELECT id FROM d_room WHERE department_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
     <sql id="columns">
         id, room_code, room_name, campus, building, floor, room_type,
         department_id, capacity, status, status_reason, created_at, updated_at

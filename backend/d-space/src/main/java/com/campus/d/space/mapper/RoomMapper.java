@@ -9,6 +9,8 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface RoomMapper {
 
+    List<Long> idsInDepartments(@Param("ids") java.util.Set<Long> ids);
+
     Room findById(@Param("id") Long id);
 
     Room findByIdForUpdate(@Param("id") Long id);

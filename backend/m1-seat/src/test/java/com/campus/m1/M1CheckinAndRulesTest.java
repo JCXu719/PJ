@@ -139,6 +139,39 @@ class M1CheckinAndRulesTest {
         verify(store).revokeMonthlyRestriction(eq(101L), eq(LocalDate.of(2026, 12, 1)), eq(1L), any(), contains("设备故障误记"));
     }
 
+    @Test
+    void roomScopeRestrictsBothViolationRowsAndCount() {
+        var admin = user(104, "room", "CLASSROOM_ADMIN", "ROOM", 10L);
+        service.listViolations(admin, ViewMode.ADMIN, 101L, "VALID", 2, 10);
+        verify(store).queryViolations(101L, "VALID", java.util.Set.of(10L), 2, 10);
+        verify(store).countViolations(101L, "VALID", java.util.Set.of(10L));
+    }
+
+    @Test
+    void departmentExpansionAlsoAppliesToStats() {
+        var admin = user(203, "dept", "CLASSROOM_ADMIN", "DEPARTMENT", 1L);
+        var ids = java.util.Set.of(10L, 11L);
+        when(roomService.getInternalRoomIdsForDepartments(java.util.Set.of(1L))).thenReturn(ids);
+        service.listViolations(admin, ViewMode.ADMIN, null, null, 1, 20);
+        verify(store).countViolations(null, null, ids);
+        service.getStats(admin, today, today, null);
+        verify(store).aggregateRoomStats(any(), any(), eq(ids), isNull());
+    }
+
+    @Test
+    void studentScopeUsesAuthenticatedUserAndCannotSwitchToAdmin() {
+        service.listViolations(student, ViewMode.SELF, 999L, null, 1, 10);
+        verify(store).queryViolations(101L, null, null, 1, 10);
+        assertThrows(ApiException.class, () -> service.listViolations(student, ViewMode.ADMIN, null, null, 1, 10));
+    }
+
+    @Test
+    void statsRejectsRoomsOutsideScopeBeforeQuery() {
+        var admin = user(104, "room", "CLASSROOM_ADMIN", "ROOM", 10L);
+        assertThrows(ApiException.class, () -> service.getStats(admin, today, today, 11L));
+        verifyNoInteractions(store);
+    }
+
     private static CurrentUser user(long id, String username, String roleCode, String scopeType, Long refId) {
         RoleAssignment r = new RoleAssignment();
         r.setUserId(id);

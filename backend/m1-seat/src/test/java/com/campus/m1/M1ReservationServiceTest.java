@@ -182,6 +182,13 @@ class M1ReservationServiceTest {
         assertEquals(List.of(20L), resp.blockedRoomIds());
     }
 
+    @Test
+    void emptyDepartmentMustNotFallBackToGlobalReservations() {
+        var scoped = user(203, "dept", "CLASSROOM_ADMIN", "DEPARTMENT", 1L);
+        service.list(scoped, ViewMode.ADMIN, null, null, null, null, null, 1, 20);
+        verify(store).countReservations(null, java.util.Set.of(), null, null, null, null, null);
+    }
+
     private static CurrentUser user(long id, String username, String roleCode, String scopeType, Long refId) {
         RoleAssignment r = new RoleAssignment();
         r.setUserId(id);

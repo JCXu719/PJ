@@ -15,7 +15,7 @@ export default [
     path: '/checkin-code',
     name: 'm1-checkin-code',
     component: () => import('./views/CheckinCodeView.vue'),
-    meta: { title: '签到码展示', module: 'M1', navGroup: '自习空间', navLabel: '签到码展示', icon: 'key', navOrder: 30, groupOrder: 1 },
+    meta: { title: '签到码展示', module: 'M1', navGroup: '自习空间', navLabel: '签到码展示', icon: 'key', navOrder: 30, groupOrder: 1, roles: ['CLASSROOM_ADMIN', 'OPERATION_ADMIN', 'SUPER_ADMIN'] },
   },
   {
     path: '/seat-admin',

@@ -341,18 +341,18 @@ public class M1Store {
                 rs.getLong("no_show")));
     }
 
-    public List<ViolationRow> queryViolations(Long studentId, String status, int page, int size) {
+    public List<ViolationRow> queryViolations(Long studentId, String status, Set<Long> rooms, int page, int size) {
         var params = new MapSqlParameterSource();
-        String where = buildViolationWhere(params, studentId, status);
+        String where = buildViolationWhere(params, studentId, status, rooms);
         params.addValue("limit", size).addValue("offset", (page - 1) * size);
         return jdbc.query(
                 "SELECT * FROM m1_violation " + where + " ORDER BY occurred_at DESC, id DESC LIMIT :limit OFFSET :offset",
                 params, M1Store::mapViolation);
     }
 
-    public long countViolations(Long studentId, String status) {
+    public long countViolations(Long studentId, String status, Set<Long> rooms) {
         var params = new MapSqlParameterSource();
-        String where = buildViolationWhere(params, studentId, status);
+        String where = buildViolationWhere(params, studentId, status, rooms);
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM m1_violation " + where, params, Long.class);
         return total == null ? 0L : total;
     }
@@ -514,8 +514,14 @@ public class M1Store {
                         .addValue("end", end));
     }
 
-    private String buildViolationWhere(MapSqlParameterSource params, Long studentId, String status) {
+    private String buildViolationWhere(MapSqlParameterSource params, Long studentId, String status, Set<Long> rooms) {
         StringBuilder where = new StringBuilder("WHERE 1=1");
+        if (rooms != null) {
+            if (rooms.isEmpty()) return "WHERE 1=0";
+            where.append(" AND EXISTS (SELECT 1 FROM m1_reservation r"
+                    + " WHERE r.id = m1_violation.reservation_id AND r.room_id IN (:rooms))");
+            params.addValue("rooms", rooms);
+        }
         if (studentId != null) {
             where.append(" AND student_id = :studentId");
             params.addValue("studentId", studentId);

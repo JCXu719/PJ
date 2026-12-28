@@ -146,15 +146,9 @@ public class M1CheckinAndStatsService {
         }
         var scope = M1Access.requireAdminScope(user);
         Set<Long> allowedRooms = null;
-        if (!scope.global()) {
-            allowedRooms = scope.roomIds();
-            if (roomId != null) {
-                RoomDetailDTO room = safeRoom(roomId);
-                if (room == null || !scope.allowsRoom(roomId, room.departmentId())) {
-                    throw ApiException.forbidden();
-                }
-                allowedRooms = Set.of(roomId);
-            }
+        allowedRooms = scope.allowedRoomIds(roomService);
+        if (roomId != null && allowedRooms != null && !allowedRooms.contains(roomId)) {
+            throw ApiException.forbidden();
         }
         List<RoomStatRow> rows = store.aggregateRoomStats(
                 dateFrom.atStartOfDay(), dateTo.plusDays(1).atStartOfDay(), allowedRooms, roomId);
@@ -171,11 +165,10 @@ public class M1CheckinAndStatsService {
     public PageResponse<ViolationDTO> listViolations(
             CurrentUser user, ViewMode viewMode, Long studentId, String status, int page, int size) {
         Long filterStudent = viewMode == ViewMode.ADMIN ? studentId : user.id();
-        if (viewMode == ViewMode.ADMIN) {
-            M1Access.requireAdminScope(user);
-        }
-        List<ViolationRow> rows = store.queryViolations(filterStudent, status, page, size);
-        long total = store.countViolations(filterStudent, status);
+        Set<Long> allowedRooms = viewMode == ViewMode.ADMIN
+                ? M1Access.requireAdminScope(user).allowedRoomIds(roomService) : null;
+        List<ViolationRow> rows = store.queryViolations(filterStudent, status, allowedRooms, page, size);
+        long total = store.countViolations(filterStudent, status, allowedRooms);
         Map<Long, String> names = new HashMap<>();
         List<ViolationDTO> items = rows.stream().map(v -> toViolationDto(v, names)).toList();
         return new PageResponse<>(items, page, size, total);
