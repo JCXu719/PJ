@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -405,31 +406,22 @@ public class M1Store {
     public List<ReservationRow> findTimedOutPending(LocalDateTime cutoff) {
         return jdbc.query("""
                 SELECT * FROM m1_reservation
-                WHERE status = 'PENDING_CHECKIN' AND start_time <= :cutoff
+                WHERE status = 'PENDING_CHECKIN' AND start_time < :cutoff
                 ORDER BY start_time ASC LIMIT 100
                 """,
                 new MapSqlParameterSource("cutoff", cutoff),
                 M1Store::mapReservation);
     }
 
-    public List<ReservationRow> findUpcomingPendingForReminder(LocalDateTime now, LocalDateTime horizon) {
+    public List<ReservationRow> reminderBatch(String type, LocalDateTime lower, LocalDateTime upper, long cursor) {
         return jdbc.query("""
-                SELECT * FROM m1_reservation
-                WHERE status = 'PENDING_CHECKIN' AND start_time > :now AND start_time <= :horizon
-                ORDER BY start_time ASC LIMIT 100
-                """,
-                new MapSqlParameterSource().addValue("now", now).addValue("horizon", horizon),
-                M1Store::mapReservation);
-    }
-
-    public List<ReservationRow> findNoShowReminderCandidates(LocalDateTime lowerBound, LocalDateTime upperBound) {
-        return jdbc.query("""
-                SELECT * FROM m1_reservation
-                WHERE status = 'PENDING_CHECKIN' AND start_time > :lower AND start_time <= :upper
-                ORDER BY start_time ASC LIMIT 100
-                """,
-                new MapSqlParameterSource().addValue("lower", lowerBound).addValue("upper", upperBound),
-                M1Store::mapReservation);
+                SELECT r.* FROM m1_reservation r
+                WHERE r.status='PENDING_CHECKIN' AND r.start_time > :lower AND r.start_time <= :upper
+                  AND r.id > :cursor AND NOT EXISTS (
+                    SELECT 1 FROM m1_notification n WHERE n.reservation_id=r.id AND n.notification_type=:type)
+                ORDER BY r.id LIMIT 100
+                """, new MapSqlParameterSource("lower", lower).addValue("upper", upper)
+                        .addValue("type", type).addValue("cursor", cursor), M1Store::mapReservation);
     }
 
     public int completeEndedCheckedIn(LocalDateTime now) {
@@ -450,25 +442,39 @@ public class M1Store {
                 new MapSqlParameterSource("now", now));
     }
 
-    public boolean tryInsertNotificationRecord(
-            long reservationId, long studentId, String notificationType,
-            String content, LocalDateTime scheduledAt, LocalDateTime sentAt, String status, String errorMessage) {
-        int rows = jdbc.update("""
-                INSERT IGNORE INTO m1_notification(
-                    reservation_id, student_id, notification_type, channel, content,
-                    scheduled_at, sent_at, status, error_message)
-                VALUES (:resId, :studentId, :type, 'EMAIL', :content, :scheduledAt, :sentAt, :status, :error)
-                """,
-                new MapSqlParameterSource()
-                        .addValue("resId", reservationId)
-                        .addValue("studentId", studentId)
-                        .addValue("type", notificationType)
-                        .addValue("content", content)
-                        .addValue("scheduledAt", scheduledAt)
-                        .addValue("sentAt", sentAt)
-                        .addValue("status", status)
-                        .addValue("error", errorMessage));
-        return rows > 0;
+    public boolean claimNotification(long reservationId, long studentId, String type,
+            String content, LocalDateTime scheduledAt) {
+        try {
+            return jdbc.update("""
+                    INSERT INTO m1_notification(reservation_id, student_id, notification_type, channel,
+                        content, scheduled_at, status)
+                    VALUES (:id, :student, :type, 'EMAIL', :content, :at, 'PENDING')
+                    """, new MapSqlParameterSource("id", reservationId).addValue("student", studentId)
+                            .addValue("type", type).addValue("content", content).addValue("at", scheduledAt)) == 1;
+        } catch (DuplicateKeyException alreadyClaimed) {
+            return false;
+        }
+    }
+
+    record PendingNotification(long id, long reservationId, long studentId, String type) {}
+
+    List<PendingNotification> pendingNotifications(long cursor) {
+        return jdbc.query("""
+                SELECT id,reservation_id,student_id,notification_type FROM m1_notification
+                WHERE status='PENDING' AND id > :cursor ORDER BY id LIMIT 100
+                """, new MapSqlParameterSource("cursor", cursor), (rs, index) -> new PendingNotification(
+                        rs.getLong("id"), rs.getLong("reservation_id"), rs.getLong("student_id"),
+                        rs.getString("notification_type")));
+    }
+
+    void finishNotification(long id, String type, LocalDateTime sent, String error) {
+        String reason = error == null || error.isBlank() ? "邮件投递失败" : error;
+        jdbc.update("""
+                UPDATE m1_notification SET status=:status, sent_at=:sent, error_message=:error
+                WHERE reservation_id=:id AND notification_type=:type AND status='PENDING'
+                """, new MapSqlParameterSource("id", id).addValue("type", type).addValue("sent", sent)
+                        .addValue("status", sent == null ? "FAILED" : "SENT")
+                        .addValue("error", sent == null ? reason.substring(0, Math.min(255, reason.length())) : null));
     }
 
     public List<ReservationRow> lockActiveReservationsForResource(long roomId, Long seatId, LocalDateTime now) {

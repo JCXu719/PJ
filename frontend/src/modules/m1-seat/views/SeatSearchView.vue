@@ -34,11 +34,19 @@
         </div>
 
         <div class="filter-block">
-          <div class="filter-label"><span>校区与设施</span></div>
+          <div class="filter-label"><span>位置与设施</span></div>
           <el-select v-model="campus" placeholder="全部校区" clearable style="width: 100%">
             <el-option label="全部校区" value="" />
             <el-option v-for="item in campuses" :key="item" :label="item" :value="item" />
           </el-select>
+          <div class="time-row mt-8">
+            <el-select v-model="building" clearable placeholder="全部楼宇" aria-label="楼宇">
+              <el-option v-for="b in buildings" :key="b" :label="b" :value="b" />
+            </el-select>
+            <el-select v-model="floor" clearable placeholder="全部楼层" aria-label="楼层">
+              <el-option v-for="n in floors" :key="n" :label="n + ' 层'" :value="n" />
+            </el-select>
+          </div>
           <el-checkbox v-model="socketOnly" class="socket-check">仅看带插座座位</el-checkbox>
         </div>
 
@@ -77,6 +85,8 @@
           </div>
           <p v-if="occupancy === 'failed'" class="range-tip">占用查询失败，请刷新数据后再选座。</p>
           <p v-else-if="occupancy === 'pending'">正在核对座位占用…</p>
+          <p v-else-if="occupancy === 'ready' && !loading && !rangeInvalid && roomSeats.length && availableCount(selectedRoom) === 0"
+             role="status" class="range-tip">该时段无符合条件的可用座位，请调整筛选条件或更换自习室。</p>
           <p v-if="presetHint">{{ presetHint }}</p>
           <div class="seat-map">
             <button
@@ -132,6 +142,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import { useAuthStore } from '@/stores/auth'
 import { getRoom, listRooms, listSeats } from '@/api/d-space'
 import { collectPages } from '@/modules/d-space/model'
+import { matchesLocation, locationOptions } from '../roomFilters'
 import { campusClock, choices, weekday, windows } from '../bookingHours'
 import { createBooking, getOccupiedSeatIds, isRoomBlocked, refreshOccupiedSeats } from '@/modules/m1-seat/service'
 
@@ -153,6 +164,8 @@ const end = ref('')
 const occupancy = ref('idle')
 
 const campus = ref('')
+const building = ref('')
+const floor = ref(null)
 const socketOnly = ref(false)
 
 const TYPE_LABELS = { CLASSROOM: '普通教室', LIBRARY_STUDY: '图书馆自习室', OTHER_STUDY: '其他自习空间' }
@@ -161,7 +174,11 @@ const dayOptions = computed(() => clock.value.dates.map((value, i) => ({
   date: value, label: ['今天', '明天', '后天'][i] + ' 周' + '日一二三四五六日'[weekday(value)],
 })))
 
-const campuses = computed(() => [...new Set(rooms.value.map((room) => room.campus))])
+const campuses = computed(() => locationOptions(rooms.value, 'campus'))
+const buildings = computed(() => locationOptions(rooms.value.filter(r => matchesLocation(r, campus.value)), 'building'))
+const floors = computed(() => locationOptions(rooms.value.filter(r => matchesLocation(r, campus.value, building.value)), 'floor'))
+watch(campus, () => { building.value = ''; floor.value = null })
+watch(building, () => { floor.value = null })
 
 const selectedRoom = computed(() => filteredRooms.value.find(r => r.id === selectedRoomId.value))
 const schedules = computed(() => new Map(filteredRooms.value.map(room => [
@@ -173,7 +190,7 @@ const endOptions = computed(() => schedule.value[start.value] || [])
 const rangeInvalid = computed(() => !endOptions.value.includes(end.value))
 
 const filteredRooms = computed(() => rooms.value.filter((room) => {
-  if (campus.value && room.campus !== campus.value) return false
+  if (!matchesLocation(room, campus.value, building.value, floor.value)) return false
   if (socketOnly.value && !(seatsByRoom.value[room.id] || []).some((seat) => seat.hasFixedSocket || seat.hasTrackSocket)) return false
   return true
 }))

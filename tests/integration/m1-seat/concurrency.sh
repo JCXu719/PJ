@@ -22,7 +22,9 @@ docker run --rm --network "container:$cid" -v "$PWD/database:/flyway/sql:ro" \
     -locations=filesystem:/flyway/sql/migration,filesystem:/flyway/sql/seed migrate
 export DB_URL="jdbc:mysql://$endpoint$suffix"
 export M1_TEST_CONCURRENCY_DB=true
-mvn -B -f backend/pom.xml -pl app -am -Dtest=M1ConcurrencyIntegrationTest \
+mvn -B -f backend/pom.xml -pl app -am -Dtest=M1ConcurrencyIntegrationTest,M1ReminderIntegrationTest \
     -Dsurefire.failIfNoSpecifiedTests=false test
 grep -F 'Tests run: 7, Failures: 0, Errors: 0, Skipped: 0' \
     backend/app/target/surefire-reports/com.campus.app.M1ConcurrencyIntegrationTest.txt
+grep -F 'Tests run: 2, Failures: 0, Errors: 0, Skipped: 0' \
+    backend/app/target/surefire-reports/com.campus.d.notifyaudit.M1ReminderIntegrationTest.txt

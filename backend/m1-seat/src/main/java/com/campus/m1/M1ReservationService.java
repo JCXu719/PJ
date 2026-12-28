@@ -291,19 +291,7 @@ public class M1ReservationService {
         String content = String.format("预约提醒：您预约的 %s 座位 %s（%s %s-%s）即将开始，请及时签到。",
                 room.roomName(), seat.seatNo(), startAt.toLocalDate(),
                 startAt.format(HHMM_FMT), endAt.format(HHMM_FMT));
-        try {
-            if (notifyService.isPresent()) {
-                notifyService.get().submit(new NotifyContracts.Notification(
-                        "m1-prestart:" + reservationId, NotifyContracts.Source.M1, NotifyContracts.Business.RESERVATION,
-                        Long.toString(reservationId), room.id(), room.departmentId(),
-                        List.of(studentId), "PRE_START", content));
-            }
-            store.tryInsertNotificationRecord(reservationId, studentId, "PRE_START", content, now, now, "SENT", null);
-        } catch (RuntimeException ex) {
-            String msg = ex.getMessage() == null || ex.getMessage().isBlank() ? "通知服务调用失败" : ex.getMessage();
-            store.tryInsertNotificationRecord(reservationId, studentId, "PRE_START", content, now, null, "FAILED",
-                    msg.length() > 250 ? msg.substring(0, 250) : msg);
-        }
+        M1Notifications.enqueue(store, notifyService, reservationId, studentId, room.id(), room.departmentId(), "PRE_START", content, now);
     }
 
     private void notifyAdminCancel(ReservationRow row, RoomDetailDTO room, String reason, LocalDateTime now) {
@@ -311,19 +299,8 @@ public class M1ReservationService {
         String content = String.format("预约取消通知：管理员已取消您在 %s（%s %s-%s）的座位预约，原因：%s。本次取消不计入您的主动取消或违约次数。",
                 roomName, row.startTime().toLocalDate(),
                 row.startTime().format(HHMM_FMT), row.endTime().format(HHMM_FMT), reason);
-        try {
-            if (notifyService.isPresent()) {
-                notifyService.get().submit(new NotifyContracts.Notification(
-                        "m1-admin-cancel-notify:" + row.id(), NotifyContracts.Source.M1, NotifyContracts.Business.RESERVATION,
-                        Long.toString(row.id()), row.roomId(), room == null ? null : room.departmentId(),
-                        List.of(row.studentId()), "RESERVATION_CANCELLED", content));
-            }
-            store.tryInsertNotificationRecord(row.id(), row.studentId(), "RESERVATION_CANCELLED", content, now, now, "SENT", null);
-        } catch (RuntimeException ex) {
-            String msg = ex.getMessage() == null || ex.getMessage().isBlank() ? "通知服务调用失败" : ex.getMessage();
-            store.tryInsertNotificationRecord(row.id(), row.studentId(), "RESERVATION_CANCELLED", content, now, null, "FAILED",
-                    msg.length() > 250 ? msg.substring(0, 250) : msg);
-        }
+        M1Notifications.enqueue(store, notifyService, row.id(), row.studentId(), row.roomId(),
+                room == null ? null : room.departmentId(), "RESERVATION_CANCELLED", content, now);
     }
 
     private void appendAudit(

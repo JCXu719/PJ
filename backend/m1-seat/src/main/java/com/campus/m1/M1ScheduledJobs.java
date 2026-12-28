@@ -2,24 +2,28 @@ package com.campus.m1;
 
 import static com.campus.m1.M1Contracts.*;
 
-import com.campus.d.notifyaudit.NotifyContracts;
 import com.campus.d.notifyaudit.NotifyService;
 import com.campus.d.space.dto.RoomDetailDTO;
 import com.campus.d.space.service.RoomService;
+import com.campus.d.space.service.SeatService;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
 public class M1ScheduledJobs {
 
+    private static final Logger LOG = LoggerFactory.getLogger(M1ScheduledJobs.class);
     private static final DateTimeFormatter HHMM_FMT = DateTimeFormatter.ofPattern("HH:mm");
 
     private final M1Store store;
@@ -27,12 +31,19 @@ public class M1ScheduledJobs {
     private final Optional<NotifyService> notifyService;
     private final Clock clock;
 
+    private final SeatService seats;
+    private final TransactionTemplate transactions;
+
     @Autowired
-    public M1ScheduledJobs(M1Store store, RoomService roomService, Optional<NotifyService> notifyService) {
-        this(store, roomService, notifyService, Clock.system(BEIJING));
+    public M1ScheduledJobs(M1Store store, RoomService roomService, Optional<NotifyService> notifyService,
+            SeatService seats, TransactionTemplate transactions) {
+        this(store, roomService, notifyService, seats, transactions, Clock.system(BEIJING));
     }
 
-    M1ScheduledJobs(M1Store store, RoomService roomService, Optional<NotifyService> notifyService, Clock clock) {
+    M1ScheduledJobs(M1Store store, RoomService roomService, Optional<NotifyService> notifyService,
+            SeatService seats, TransactionTemplate transactions, Clock clock) {
+        this.seats = seats;
+        this.transactions = transactions;
         this.store = store;
         this.roomService = roomService;
         this.notifyService = notifyService;
@@ -53,7 +64,7 @@ public class M1ScheduledJobs {
                 continue;
             }
             LocalDateTime occurredAt = locked.startTime().plusMinutes(15);
-            if (occurredAt.isAfter(now)) {
+            if (!occurredAt.isBefore(now)) {
                 continue;
             }
             store.cancelReservation(locked.id(), "NO_SHOW", "超过预约开始后 15 分钟未签到", now, null);
@@ -73,25 +84,45 @@ public class M1ScheduledJobs {
     }
 
     @Scheduled(fixedDelayString = "${m1.jobs.reminder-delay-ms:60000}")
-    @Transactional
     public void processReminders() {
         LocalDateTime now = now();
-        for (ReservationRow row : store.findUpcomingPendingForReminder(now, now.plusMinutes(15))) {
-            sendReminder(row, "PRE_START", "预约开始前 15 分钟提醒", now);
-        }
-        for (ReservationRow row : store.findNoShowReminderCandidates(now.minusMinutes(15), now.minusMinutes(10))) {
-            sendReminder(row, "NO_SHOW_REMINDER", "未签到提醒（距离超时仅剩不足 5 分钟）", now);
+        processWindow("PRE_START", "预约开始前 15 分钟提醒", now, now.plusMinutes(15));
+        processWindow("NO_SHOW_REMINDER", "未签到提醒", now.minusMinutes(15), now.minusMinutes(10));
+    }
+
+    private void processWindow(String type, String prefix, LocalDateTime lower, LocalDateTime upper) {
+        long cursor = 0;
+        while (true) {
+            var batch = store.reminderBatch(type, lower, upper, cursor);
+            for (var candidate : batch) {
+                try {
+                    transactions.executeWithoutResult(tx -> sendReminder(candidate.id(), type, prefix));
+                } catch (RuntimeException failure) {
+                    LOG.warn("预约提醒处理异常 reservationId={} type={}", candidate.id(), type, failure);
+                }
+                cursor = candidate.id();
+            }
+            if (batch.size() < 100) return;
         }
     }
 
-    private void sendReminder(ReservationRow row, String type, String prefix, LocalDateTime now) {
+    private void sendReminder(long id, String type, String prefix) {
+        // 候选列表不加锁，入队前复核签到、取消和提醒窗口。
+        var row = store.findReservationById(id, true);
+        if (row == null || !"PENDING_CHECKIN".equals(row.status())) return;
+        var now = now();
+        if ("PRE_START".equals(type)) {
+            if (!row.startTime().isAfter(now) || row.startTime().isAfter(now.plusMinutes(15))) return;
+        } else if (now.isBefore(row.startTime().plusMinutes(10)) || !now.isBefore(row.startTime().plusMinutes(15))) {
+            return;
+        }
         RoomDetailDTO room = safeRoom(row.roomId());
         String roomName = room == null ? ("自习室#" + row.roomId()) : room.roomName();
-        String content = String.format("%s：您在 %s（%s %s-%s）的座位预约请及时完成签到。",
-                prefix, roomName, row.startTime().toLocalDate(),
+        String seatNo = seats.getInternalSeatSnapshot(row.seatId()).seatNo();
+        String content = String.format("%s：您在 %s 座位 %s（%s %s-%s）的预约请及时签到。",
+                prefix, roomName, seatNo, row.startTime().toLocalDate(),
                 row.startTime().format(HHMM_FMT), row.endTime().format(HHMM_FMT));
-        String key = "m1-remind:" + type + ":" + row.id();
-        deliverNotification(row, room, type, key, content, now);
+        deliverNotification(row, room, type, content, now);
     }
 
     private void notifyTimeout(ReservationRow row, boolean triggeredRestriction, LocalDateTime now) {
@@ -101,24 +132,13 @@ public class M1ScheduledJobs {
         String content = String.format("超时取消与违约通知：您在 %s（%s %s-%s）的预约超过开始后 15 分钟未签到，系统已自动取消并记录一次违约。%s",
                 roomName, row.startTime().toLocalDate(),
                 row.startTime().format(HHMM_FMT), row.endTime().format(HHMM_FMT), extra);
-        deliverNotification(row, room, "RESERVATION_CANCELLED", "m1-noshow:" + row.id(), content, now);
+        deliverNotification(row, room, "RESERVATION_CANCELLED", content, now);
     }
 
     private void deliverNotification(
-            ReservationRow row, RoomDetailDTO room, String type, String key, String content, LocalDateTime now) {
-        try {
-            if (notifyService.isPresent()) {
-                notifyService.get().submit(new NotifyContracts.Notification(
-                        key, NotifyContracts.Source.M1, NotifyContracts.Business.RESERVATION,
-                        Long.toString(row.id()), row.roomId(), room == null ? null : room.departmentId(),
-                        List.of(row.studentId()), type, content));
-            }
-            store.tryInsertNotificationRecord(row.id(), row.studentId(), type, content, now, now, "SENT", null);
-        } catch (RuntimeException ex) {
-            String msg = ex.getMessage() == null || ex.getMessage().isBlank() ? "通知投递失败" : ex.getMessage();
-            store.tryInsertNotificationRecord(row.id(), row.studentId(), type, content, now, null, "FAILED",
-                    msg.length() > 250 ? msg.substring(0, 250) : msg);
-        }
+            ReservationRow row, RoomDetailDTO room, String type, String content, LocalDateTime now) {
+        M1Notifications.enqueue(store, notifyService, row.id(), row.studentId(), row.roomId(),
+                room == null ? null : room.departmentId(), type, content, now);
     }
 
     private RoomDetailDTO safeRoom(long roomId) {

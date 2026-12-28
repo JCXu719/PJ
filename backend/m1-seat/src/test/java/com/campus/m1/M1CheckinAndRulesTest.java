@@ -100,9 +100,16 @@ class M1CheckinAndRulesTest {
         assertEquals("CHECKED_IN", ok.status());
         verify(store).markCheckedIn(eq(50L), eq(LocalDateTime.of(today, LocalTime.of(9, 5))));
 
-        // At 09:05, a reservation starting at 08:50 has reached +15 minutes -> expired
+        // M1-007: the exact deadline is inclusive, the next second is too late.
+        ReservationRow boundary = new ReservationRow(51L, "k2", 101L, 10L, 100L,
+                today.atTime(8, 50), today.atTime(10, 50), "PENDING_CHECKIN",
+                null, null, null, null, null, pending.createdAt());
+        when(store.findReservationById(51L, true)).thenReturn(boundary);
+        service.checkin(student, 51L, new CheckinRequest("004291"));
+        verify(store).markCheckedIn(51L, today.atTime(9, 5));
+
         ReservationRow expired = new ReservationRow(51L, "k2", 101L, 10L, 100L,
-                LocalDateTime.of(today, LocalTime.of(8, 50)), LocalDateTime.of(today, LocalTime.of(10, 50)),
+                LocalDateTime.of(today, LocalTime.of(8, 49, 59)), LocalDateTime.of(today, LocalTime.of(10, 50)),
                 "PENDING_CHECKIN", null, null, null, null, null, LocalDateTime.of(today, LocalTime.of(7, 0)));
         when(store.findReservationById(51L, true)).thenReturn(expired);
         ApiException exp = assertThrows(ApiException.class,

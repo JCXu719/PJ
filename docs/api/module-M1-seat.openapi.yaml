@@ -296,7 +296,7 @@ paths:
       summary: 学生输入教室签到码签到 (M1-007)
       operationId: checkinReservation
       description: |
-        校验预约归属本人、状态为 `PENDING_CHECKIN`、服务端当前时间位于 `[startTime - 15min, startTime + 15min)`、
+        校验预约归属本人、状态为 `PENDING_CHECKIN`、服务端当前时间位于 `[startTime - 15min, startTime + 15min]`、
         且 6 位数字签到码与该教室当前小时有效码完全一致。已签到预约重复提交幂等返回原签到记录，不覆盖首次签到时间。
         暂停新预约期间仍可为已有有效预约签到。
       parameters:

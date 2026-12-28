@@ -266,3 +266,26 @@ test('只剩一条有效记录的末页在更正后回退到上一页', async t 
   assert.equal(view.page, 1)
   assert.equal(view.items[0].id, 1)
 })
+
+test('楼宇楼层联动过滤支持零层、地下楼层和跨校区同名楼宇', async () => {
+  const { locationOptions, matchesLocation } = await import('./roomFilters.js')
+  const rooms = [0, -1, 10, 2, 2, null].map(floor => ({ campus: '东', building: '一教', floor }))
+  assert.deepEqual(locationOptions(rooms, 'floor'), [-1, 0, 2, 10])
+  assert.equal(rooms.filter(r => matchesLocation(r, '东', '一教', 0)).length, 1)
+  assert.equal(matchesLocation(rooms[0], '西', '一教', 0), false)
+  assert.equal(matchesLocation(rooms[0], '东', '二教'), false)
+  assert.equal(matchesLocation(rooms[1], '', '', -1), true)
+})
+
+test('上海时间跨日整点清空旧码，拒绝过期、串教室和异常响应', async () => {
+  const at = new Date('2026-12-28T15:59:59Z')
+  const next = new Date('2026-12-28T16:00:00Z')
+  const data = { roomId: 73, code: '000037', validUntil: next.toISOString() }
+  http.defaults.adapter = async () => response(data)
+  assert.equal(await real.refreshCheckinCode(73, at), '000037')
+  assert.equal(real.getCheckinCode(73, next), '------')
+  await assert.rejects(real.refreshCheckinCode(73, next))
+  await assert.rejects(real.refreshCheckinCode(74, at))
+  data.code = '123'
+  await assert.rejects(real.refreshCheckinCode(73, at))
+})

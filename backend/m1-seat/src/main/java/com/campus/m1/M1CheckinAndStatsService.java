@@ -101,7 +101,7 @@ public class M1CheckinAndStatsService {
         if (now.isBefore(openAt)) {
             throw ApiException.conflict("CHECKIN_TOO_EARLY", "尚未到达签到时间（允许提前 15 分钟签到）");
         }
-        if (!now.isBefore(closeAt)) {
+        if (now.isAfter(closeAt)) {
             throw ApiException.conflict("CHECKIN_EXPIRED", "已超过预约开始后 15 分钟，无法签到");
         }
         LocalDateTime hourSlot = now.truncatedTo(ChronoUnit.HOURS);

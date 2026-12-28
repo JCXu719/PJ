@@ -107,20 +107,8 @@ public class ClassroomOccupationService {
         String content = String.format("整教室占用取消通知：因 %s 审批通过整教室活动（%s），您在 %s %s-%s 的座位预约已自动取消，不计入主动取消或违约次数。",
                 roomName, applicationId, row.startTime().toLocalDate(),
                 row.startTime().format(HHMM_FMT), row.endTime().format(HHMM_FMT));
-        try {
-            if (notifyService.isPresent()) {
-                notifyService.get().submit(new NotifyContracts.Notification(
-                        "m1-m2-cancel:" + applicationId + ":" + row.id(),
-                        NotifyContracts.Source.M1, NotifyContracts.Business.RESERVATION,
-                        Long.toString(row.id()), row.roomId(), room == null ? null : room.departmentId(),
-                        List.of(row.studentId()), "RESERVATION_CANCELLED", content));
-            }
-            store.tryInsertNotificationRecord(row.id(), row.studentId(), "RESERVATION_CANCELLED", content, now, now, "SENT", null);
-        } catch (RuntimeException ex) {
-            String msg = ex.getMessage() == null || ex.getMessage().isBlank() ? "通知发送失败" : ex.getMessage();
-            store.tryInsertNotificationRecord(row.id(), row.studentId(), "RESERVATION_CANCELLED", content, now, null, "FAILED",
-                    msg.length() > 250 ? msg.substring(0, 250) : msg);
-        }
+        M1Notifications.enqueue(store, notifyService, row.id(), row.studentId(), row.roomId(),
+                room == null ? null : room.departmentId(), "RESERVATION_CANCELLED", content, now);
     }
 
     private RoomDetailDTO safeRoom(long roomId) {

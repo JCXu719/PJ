@@ -1,3 +1,4 @@
+import { campusClock } from './bookingHours'
 import { ref } from 'vue'
 import * as api from '@/api/m1-seat'
 import { collectPages } from '@/modules/d-space/model'
@@ -8,9 +9,10 @@ const occupiedSeats = ref({})
 const blockedRooms = ref({ range: '', ids: [] })
 const rangeKey = ({ date, start, end }) => `${date}|${start}|${end}`
 
-const pad = (value) => String(value).padStart(2, '0')
-const dayOf = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-const checkinKey = (roomId, date) => `${roomId}|${dayOf(date)}|${date.getHours()}`
+const checkinKey = (roomId, date) => {
+  const { dates, time } = campusClock(date)
+  return [roomId, dates[0], time.slice(0, 2)].join('|')
+}
 const checkinCodes = ref({})
 
 export function getOccupiedSeatIds(scope) {
@@ -51,7 +53,12 @@ export function getCheckinCode(roomId, date = new Date()) {
 export async function refreshCheckinCode(roomId, date = new Date()) {
   const key = checkinKey(roomId, date)
   const data = await api.getRoomCheckinCode(roomId)
-  const code = data?.code || data?.checkinCode || '------'
+  const code = data?.code ?? data?.checkinCode
+  if (!/^[0-9]{6}$/.test(code) || (data.roomId != null && Number(data.roomId) !== Number(roomId))
+      || (data.validFrom && !(Date.parse(data.validFrom) <= date.getTime()))
+      || (data.validUntil && !(date.getTime() < Date.parse(data.validUntil)))) {
+    throw new Error('签到码或有效时段异常，请检查设备时间')
+  }
   checkinCodes.value = { ...checkinCodes.value, [key]: code }
   return code
 }
