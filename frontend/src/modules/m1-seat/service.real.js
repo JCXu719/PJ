@@ -23,8 +23,11 @@ export function isRoomBlocked(roomId, scope) {
   return blockedRooms.value.range === rangeKey(scope) && blockedRooms.value.ids.includes(Number(roomId))
 }
 
+let latestRequest = 0
 export async function refreshOccupiedSeats(scope) {
+  const request = ++latestRequest
   const data = await api.listOccupiedSeats({ date: scope.date, start: scope.start, end: scope.end })
+  if (request !== latestRequest) return
   const range = rangeKey(scope)
   const map = {}
   for (const item of asList(data)) {

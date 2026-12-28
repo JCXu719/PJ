@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, beforeEach, test } from 'node:test'
+import { campusClock, choices, windows } from './bookingHours.js'
 import { createServer } from 'vite'
 
 process.env.VITE_USE_MOCK = 'false'
@@ -106,4 +107,50 @@ test('service.real.js 签到码保留前导零且统计接口直连服务端聚�
   const stats = await real.getStats(null, ['2026-12-18', '2026-12-25'])
   assert.equal(stats.length, 1)
   assert.equal(stats[0].checkinRate, 75)
+})
+
+const monday = campusClock(new Date('2026-12-28T06:48:00Z'))
+const slot = (openTime, closeTime, weekday = 1, isEnabled = true) => ({ weekday, openTime, closeTime, isEnabled })
+
+test('下午只提供未来整点，结束时间最多延后四小时', () => {
+  const plan = choices([slot('07:00', '22:00')], monday.dates[0], monday)
+  assert.equal(Object.keys(plan)[0], '15:00')
+  assert.deepEqual(plan['15:00'], ['16:00', '17:00', '18:00', '19:00'])
+  assert.deepEqual(plan['21:00'], ['22:00'])
+})
+
+test('按星期选择开放时间，停用和未配置日期无可选时段', () => {
+  const slots = [slot('07:00', '22:00'), slot('09:00', '11:00', 2, false)]
+  assert.deepEqual(choices(slots, monday.dates[1], monday), {})
+  assert.deepEqual(choices([], monday.dates[2], monday), {})
+})
+
+test('合并相邻开放时间，但不跨越一秒的间隔', () => {
+  const slots = [slot('17:00', '18:00'), slot('14:00', '17:00'), slot('18:00:01', '20:00')]
+  assert.equal(windows(slots, monday.dates[0]).length, 2)
+  const plan = choices(slots, monday.dates[0], monday)
+  assert.deepEqual(plan['16:00'], ['17:00','18:00'])
+  assert.equal(plan['18:00'], undefined)
+})
+
+test('北京时间跨周日，保留合法整点且拒绝跨日', () => {
+  const clock = campusClock(new Date('2026-12-26T16:00:00Z'))
+  assert.equal(clock.dates[0], '2026-12-27')
+  const plan = choices([slot('00:00','23:59',7)], clock.dates[0], clock)
+  assert.ok(plan['00:00'])
+  assert.equal(plan['23:00'], undefined)
+})
+
+test('慢响应不得覆盖后来选择的时段占用和整室限制', async () => {
+  let resolveOld
+  http.defaults.adapter = async config => config.params.start === '15:00'
+    ? new Promise(resolve => { resolveOld = resolve })
+    : response({ items: [{roomId: 10,seatId: 30}], blockedRoomIds: [11] })
+  const current = {roomId: 10,date: monday.dates[0], start: '16:00',end: '17:00'}
+  const old = real.refreshOccupiedSeats({...current,start:'15:00'})
+  await real.refreshOccupiedSeats(current)
+  resolveOld(response({items: []}))
+  await old
+  assert.deepEqual(real.getOccupiedSeatIds(current), [30])
+  assert.equal(real.isRoomBlocked(11, current), true)
 })
