@@ -93,4 +93,54 @@ class M2SubmissionTest {
         submit(5).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("M2_ROOM_UNAVAILABLE"));
         assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM m2_classroom_application WHERE room_id=8801", Integer.class));
     }
+
+    @Autowired com.campus.m2.ResourceSync sync;
+
+    long approvedChain() throws Exception {
+        submit(5).andExpect(status().isCreated());
+        long id = db.queryForObject("SELECT id FROM m2_classroom_application WHERE room_id=8801", Long.class);
+        int version = 0;
+        for (String username : java.util.List.of("approver01","classroom01")) {
+            long task = db.queryForObject("""
+                    SELECT id FROM m2_approval_task WHERE application_id=? AND status='待处理'
+                    """, Long.class,id);
+            mvc.perform(post("/api/v1/classroom-applications/"+id+"/approve")
+                    .header("Authorization","Bearer "+auth.login(new LoginRequest(username,"Demo@123")).accessToken())
+                    .contentType("application/json").content("{\"taskId\":\""+task+"\",\"version\":"+version+"}"))
+                    .andExpect(status().isNoContent());
+            version++;
+        }
+        return id;
+    }
+
+    private boolean installed() {
+        return org.springframework.util.ClassUtils.isPresent("com.campus.m1.ClassroomOccupationService",getClass().getClassLoader());
+    }
+
+    @Test
+    void onlyApprovesWithConfirmedM1Occupation() throws Exception {
+        long id = approvedChain();
+        sync.scan();
+        sync.scan();
+        assertEquals(installed() ? "已批准" : "资源确认中",
+                db.queryForObject("SELECT status FROM m2_classroom_application WHERE id=?",String.class,id));
+        assertEquals(installed() ? 1 : 0, db.queryForObject("""
+                SELECT COUNT(*) FROM m1_seat_constraint WHERE source_module='M2' AND source_id=? AND status='ACTIVE'
+                """, Integer.class,Long.toString(id)));
+    }
+
+    @Test
+    void preservesLatePersonalReservation() throws Exception {
+        long id = approvedChain();
+        db.update("""
+                INSERT INTO m1_seat_constraint(room_id,seat_id,source_module,source_id,start_time,end_time)
+                VALUES(8801,99,'M1','9001',?,?)
+                """,day+" 10:00:00",day+" 11:00:00");
+        sync.scan();
+        assertEquals(installed() ? "资源冲突" : "资源确认中",
+                db.queryForObject("SELECT status FROM m2_classroom_application WHERE id=?",String.class,id));
+        assertEquals("ACTIVE",db.queryForObject("""
+                SELECT status FROM m1_seat_constraint WHERE source_module='M1' AND source_id='9001'
+                """,String.class));
+    }
 }
