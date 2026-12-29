@@ -422,6 +422,53 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /api/v1/classroom-applications/{applicationId}/reject:
+    post:
+      tags: [M2 整教室预约与审批]
+      operationId: rejectClassroomApplication
+      summary: 审批驳回（M2-006）
+      description: 仅当前授权审批人可驳回，禁止自审。理由必填，最多 500 字，截止时间后不可操作。
+      parameters:
+        - { name: applicationId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, taskId, opinion]
+              properties:
+                version: { type: integer, format: int32, minimum: 0 }
+                taskId: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+                opinion: { type: string, minLength: 1, pattern: '\S', maxLength: 500 }
+      responses:
+        '204':
+          description: 已完成本次状态变更，请重新查询进度
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+        '401':
+          description: 登录失效
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 无权操作
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: 申请不存在
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: 状态、版本或时限冲突
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 components:
   securitySchemes:
     bearerAuth:

@@ -124,4 +124,47 @@ public class ApplicationActions {
                 """, app.id(), task, operator, action, app.status(), after, detail);
         events.recordChange(app.id(), action, operator, app.status());
     }
+
+    @Transactional
+    public void reject(CurrentUser user, long id, Decision input) {
+        validate(input.version(), input.opinion(), "opinion", true);
+        Application app = lock(id);
+        Task task = current(user, app, tasks(id), input);
+        String reason = input.opinion().strip();
+        boolean release = needsRelease(app);
+        if (db.update("""
+                UPDATE m2_classroom_application SET status='已驳回',current_step_no=NULL,closed_at=NOW(),
+                  close_reason=?,version=version+1,updated_at=NOW(),resource_revision=resource_revision+?,
+                  resource_status=IF(?,'释放处理中',resource_status)
+                WHERE id=? AND status='待审批' AND version=? AND deadline_at>NOW()
+                """, reason, release ? 1 : 0, release, id, app.version()) != 1) throw changed();
+        finishTask(task, user, "已驳回", reason);
+        closeOutstanding(id, release);
+        record(app, task.id(), user.id(), "审批驳回", "已驳回", reason);
+    }
+
+    static boolean needsRelease(Application app) {
+        return "资源确认中".equals(app.status()) || "已批准".equals(app.status())
+                || !List.of("未占用", "已释放").contains(app.resource());
+    }
+
+    private void closeOutstanding(long id, boolean release) {
+        db.update("""
+                UPDATE m2_approval_task SET status='已关闭',version=version+1,updated_at=NOW()
+                WHERE application_id=? AND status IN ('待处理','未开始')
+                """, id);
+        if (!release) return;
+        db.update("""
+                UPDATE m2_resource_sync SET status='已过时',updated_at=NOW()
+                WHERE application_id=? AND desired_state='占用' AND status IN ('待执行','执行失败')
+                """, id);
+        db.update("""
+                INSERT INTO m2_resource_sync(application_id,resource_revision,desired_state,idempotency_key,
+                  payload,next_retry_at,created_at,updated_at)
+                SELECT id,resource_revision,'释放',CONCAT('M2-release-',id,'-',resource_revision),
+                  JSON_OBJECT('applicationId',CAST(id AS CHAR),'roomId',CAST(room_id AS CHAR),
+                    'resourceRevision',resource_revision),NOW(),NOW(),NOW()
+                FROM m2_classroom_application WHERE id=?
+                """, id);
+    }
 }
