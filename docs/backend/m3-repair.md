@@ -1,6 +1,6 @@
 # M3 物业报修（后端）开发进展
 
-- 更新时间：2026-12-16
+- 更新时间：2026-12-28
 - 当前状态：已按契约实现报修全流程（上报、派单、维修、超时升级、验收、评价）、附件存储、联系方式加密与 M1/D 跨模块联动，共 4 个单元测试；提供本地端到端冒烟脚本。
 - 相关文档：需求 [`docs/requirements/modules/m3-repair.md`](../requirements/modules/m3-repair.md)；集成 [`docs/requirements/integrations/m3-repair-integration.md`](../requirements/integrations/m3-repair-integration.md)；表设计 [`docs/database-design/`](../database-design/)；契约 [`docs/api/module-M3-repair.openapi.yaml`](../api/module-M3-repair.openapi.yaml)；前端进展 [`docs/frontend/m3-repair.md`](../frontend/m3-repair.md)。
 
@@ -58,6 +58,7 @@
 ## 测试与验证
 
 - 4 个单元测试（`RepairServiceTest`）：限制请求后禁止撤销、维修人员不可完成他人维修、返修需原因、非图片凭证被拒；另有图片类型校验逻辑（`RepairAttachments.imageType`）。
+- 接口集成：`tests/integration/postman/m3-repair.postman_collection.json` 对齐 `docs/api/module-M3-repair.openapi.yaml`，覆盖 16 个接口共 40 条成功、参数错误、权限不足与状态冲突用例；运行方式见 `tests/integration/postman/README.md`。
 - 本地冒烟：`tests/integration/m3-repair/local_smoke.py`（启动本地 MySQL、后端、前端与邮件接收器），说明见 `tests/integration/m3-repair/README.md`；覆盖主流程、M1 维修限制写入/解除与 D 通知审计链路；尚未纳入 CI。
 
 ## 待办与缺口
