@@ -30,7 +30,7 @@ public class ResourceSync {
         this.availability = availability;
         this.events = events;
         tx = new TransactionTemplate(manager);
-        tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         tx.setTimeout(15);
     }
 

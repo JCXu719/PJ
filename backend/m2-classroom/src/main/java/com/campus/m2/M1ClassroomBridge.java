@@ -1,7 +1,7 @@
 package com.campus.m2;
 
 import com.campus.common.exception.ApiException;
-import com.campus.d.space.service.RoomService;
+import com.campus.d.space.service.ClassroomDirectory;
 import java.lang.reflect.Method;
 import java.time.LocalDateTime;
 import org.springframework.context.ApplicationContext;
@@ -14,9 +14,9 @@ import org.springframework.util.ReflectionUtils;
 final class M1ClassroomBridge {
     private static final String TYPE = "com.campus.m1.ClassroomOccupationService";
     private final ApplicationContext context;
-    private final RoomService rooms;
+    private final ClassroomDirectory rooms;
 
-    M1ClassroomBridge(ApplicationContext context, RoomService rooms) {
+    M1ClassroomBridge(ApplicationContext context, ClassroomDirectory rooms) {
         this.context = context;
         this.rooms = rooms;
     }
@@ -40,7 +40,7 @@ final class M1ClassroomBridge {
 
     void lock(long room) {
         service();
-        invoke(rooms, "lockForReservation", room);
+        rooms.lockForReservation(room);
     }
 
     void occupy(String id, long room, LocalDateTime start, LocalDateTime end, long operator) {

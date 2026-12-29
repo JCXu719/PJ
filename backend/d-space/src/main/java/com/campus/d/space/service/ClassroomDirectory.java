@@ -18,6 +18,15 @@ public class ClassroomDirectory {
         this.rooms = rooms;
     }
 
+    /** Hold the classroom row until the caller commits its availability check and occupation. */
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockForReservation(long roomId) {
+        if (rooms.findByIdForUpdate(roomId) == null) {
+            throw new IllegalStateException("教室不存在");
+        }
+    }
+
     public record Entry(long id, String name, String campus, String building, int capacity) {}
 
     public List<Entry> search(long department, String campus, String building, int page) {
