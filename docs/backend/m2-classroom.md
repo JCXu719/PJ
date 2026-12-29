@@ -33,7 +33,7 @@ POST /api/v1/classroom-applications/{applicationId}/cancel。成功返回 204，
 
 ## M2-011 审批规则配置
 
-ApprovalRuleController 提供列表、新增、编辑和启停。ApprovalRules 通过 D-RBAC 校验当前用户的全局管理角色、院系和审批人，通过 D-Space 的教室快照验证教室 ID。运行 M2RuleIntegrationTest 需要隔离 MySQL 及 M2_TEST_DEMO_DB=true。规则审计尚未向 D 投递。
+ApprovalRuleController 提供列表、新增、编辑和启停。ApprovalRules 通过 D-RBAC 校验当前用户的全局管理角色、院系和审批人，通过 D-Space 的教室快照验证教室 ID。运行 M2RuleIntegrationTest 需要隔离 MySQL 及 M2_TEST_DEMO_DB=true。规则审计使用 M2-012 投递器。规则快照仅保留在 M2，公共审计记录规则 ID、操作人、范围、动作、版本与启停状态。
 
 ## M2-008
 
@@ -42,3 +42,11 @@ ApplicationExpiry 每 30 秒扫描待审批与资源确认中的到期申请，�
 ## M2-012
 
 ApplicationEvents.recordChange 由业务写事务调用。EventDelivery 每 15 秒领取最多 50 条，使用两分钟租约和尝试序号防止旧执行覆盖新结果。M2EventsTest 需隔离 MySQL 及 M2_TEST_DEMO_DB=true。提交、审批等入口由各功能接入。
+
+## M2-001 至 M2-012 本地回归
+
+在 Windows PowerShell 7 下准备 JDK 17、MySQL 8 命令行及服务端、Node 22、Chrome、playwright-core（可通过 NODE_PATH 指定），配置 JAVA_HOME 和本地种子密码环境变量 M2_DEMO_PASSWORD。先关闭 mock 构建 frontend/dist，再从仓库根目录执行以下命令。Jar 需同时含 M1 占用实现（本次为 #31 的 821ea84）和当前 M2。不要使用生产配置或真实邮件服务。
+
+    ./tests/e2e/m2-local.ps1 -Jar <本地联调包路径>
+
+脚本仅使用回环端口 33957 和 18317，创建临时空库，顺序执行迁移和种子，设置开放教室并以真实接口登录。通过 Chrome 操作规则、两级批准与撤销、驳回，验证重放和权限隔离，推进第三条申请到截止时间，断言 M1 释放、通知和审计结果。临时目录保留测试数据及日志便于排查。独立后端测试另覆盖规则版本冲突、超时竞争、审批期间出现的个人预约和投递确认丢失。
