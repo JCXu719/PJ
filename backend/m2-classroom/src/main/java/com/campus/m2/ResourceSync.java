@@ -34,6 +34,9 @@ public class ResourceSync {
         tx.setTimeout(15);
     }
 
+    @org.springframework.beans.factory.annotation.Value("${m2.sync.alert-after:3}")
+    private int alertAfter;
+
     private record Job(long id, long app, long revision, String target, int version, int retries) {}
     private record Snapshot(long room, long department, int count, LocalDateTime start, LocalDateTime end,
                             String state, long revision, boolean inTime) {}
@@ -153,6 +156,7 @@ public class ResourceSync {
                 UPDATE m2_classroom_application SET resource_status='同步失败',updated_at=NOW(),version=version+1
                 WHERE id=? AND resource_status<>'同步失败'
                 """,job.app());
+        if (job.retries() + 1 == Math.max(1, alertAfter)) events.alertOperators(job.app(),job.revision());
     }
 
     private void release(Job job, Snapshot row) {

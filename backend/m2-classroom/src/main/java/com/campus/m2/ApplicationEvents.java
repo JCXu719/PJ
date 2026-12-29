@@ -81,6 +81,12 @@ public class ApplicationEvents implements NotificationRelevance {
         long id;
         try { id = Long.parseLong(businessId); }
         catch (NumberFormatException invalid) { return false; }
+        if (type != null && type.startsWith("SYNC-")) {
+            return directory.operationsAdmins().contains(receiver) && Boolean.TRUE.equals(db.queryForObject("""
+                    SELECT EXISTS(SELECT 1 FROM m2_classroom_application WHERE id=? AND resource_status='同步失败'
+                      AND CONCAT('SYNC-',resource_revision)=?)
+                    """, Boolean.class,id,type));
+        }
         return snapshot(id).stream().anyMatch(row -> {
             if (!"待审批".equals(row.status())) return receiver == row.applicant() && row.status().equals(type);
             return row.active() && row.task() != null && ("TODO-" + row.task()).equals(type)
@@ -97,5 +103,16 @@ public class ApplicationEvents implements NotificationRelevance {
                 new Audit(key, Source.M2, Business.APPLICATION, Long.toString(id), row.room(), row.department(),
                         null, "释放确认", row.status(), row.status(), "已收到 M1 释放确认", Result.SUCCESS,
                         OffsetDateTime.now(ZoneId.of("Asia/Shanghai")).withNano(0)));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void alertOperators(long id, long revision) {
+        var row = snapshot(id).get(0);
+        for (long admin : directory.operationsAdmins()) {
+            String key = UUID.randomUUID().toString();
+            save(key, id, "资源同步异常", "通知服务", new Notification(key, Source.M2, Business.APPLICATION,
+                    Long.toString(id), row.room(), row.department(), List.of(admin), "SYNC-" + revision,
+                    "教室资源同步多次失败，请检查 M1 服务和资源同步记录。"));
+        }
     }
 }

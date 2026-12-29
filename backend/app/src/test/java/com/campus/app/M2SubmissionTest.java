@@ -167,4 +167,20 @@ class M2SubmissionTest {
                 SELECT COUNT(*) FROM m1_seat_constraint WHERE source_module='M2' AND source_id=? AND status='ACTIVE'
                 """,Integer.class,Long.toString(id)));
     }
+
+    @Autowired com.campus.m2.ApplicationEvents events;
+
+    @Test
+    void alertOnlyTargetsGlobalOperatorsWhileCurrentRevisionFailed() throws Exception {
+        long id = approvedChain();
+        db.update("UPDATE m2_classroom_application SET resource_status='同步失败' WHERE id=?",id);
+        events.alertOperators(id,1);
+        assertTrue(events.stillNeeded(Long.toString(id),"SYNC-1",105));
+        assertFalse(events.stillNeeded(Long.toString(id),"SYNC-1",102));
+        assertEquals(1,db.queryForObject("""
+                SELECT COUNT(*) FROM m2_event_outbox WHERE application_id=? AND event_type='资源同步异常'
+                """,Integer.class,id));
+        db.update("UPDATE m2_classroom_application SET resource_revision=2 WHERE id=?",id);
+        assertFalse(events.stillNeeded(Long.toString(id),"SYNC-1",105));
+    }
 }

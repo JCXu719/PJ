@@ -26,4 +26,11 @@ public class ApproverDirectory {
                         || (scope != null && type.equals(g.getScopeType()) && scope.equals(g.getScopeRefId())))))
                 .distinct().sorted().toList();
     }
+
+    List<Long> operationsAdmins() {
+        return accounts.withRole("OPERATION_ADMIN").stream().map(AccountDirectory.Account::id)
+                .filter(id -> accounts.roles(id).stream().anyMatch(g -> "OPERATION_ADMIN".equals(g.getRoleCode())
+                        && "GLOBAL".equals(g.getScopeType()) && g.getScopeRefId() == null))
+                .distinct().toList();
+    }
 }
