@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.m2.ApplicationQueryMapper">
+    <sql id="visible">
+        FROM m2_classroom_application
+        WHERE (#{q.global} OR applicant_id = #{q.owner}
+            <if test="!q.departments.isEmpty()">
+                OR department_id IN
+                <foreach collection="q.departments" item="dept" open="(" separator="," close=")">#{dept}</foreach>
+            </if>
+            <if test="!q.rooms.isEmpty()">
+                OR room_id IN
+                <foreach collection="q.rooms" item="room" open="(" separator="," close=")">#{room}</foreach>
+            </if>
+        )
+        <if test="q.status != null">AND status = #{q.status}</if>
+        <if test="q.roomId != null">AND room_id = #{q.roomId}</if>
+        <if test="q.from != null">AND end_at &gt; #{q.from}</if>
+        <if test="q.to != null">AND start_at &lt; #{q.to}</if>
+    </sql>
+    <select id="count" resultType="long">
+        SELECT COUNT(*) <include refid="visible"/>
+    </select>
+    <select id="find" resultType="map">
+        SELECT CAST(id AS CHAR) applicationId, application_no applicationNo, CAST(room_id AS CHAR) roomId,
+               organization_name organizationName, purpose, participant_count participantCount,
+               start_at startAt, end_at endAt, status, resource_status resourceStatus,
+               current_step_no currentStepNo, deadline_at deadlineAt, version, created_at createdAt, updated_at updatedAt
+        <include refid="visible"/>
+        <if test="id != null">AND id = #{id}</if>
+        <bind name="offset" value="q.getOffset()"/>
+        ORDER BY created_at DESC, id DESC LIMIT #{q.size} OFFSET #{offset}
+    </select>
+    <select id="tasks" resultType="map">
+        SELECT CAST(id AS CHAR) taskId, step_no stepNo, step_name stepName, status, opinion,
+               activated_at activatedAt, acted_at actedAt
+        FROM m2_approval_task WHERE application_id = #{id} ORDER BY step_no
+    </select>
+</mapper>
