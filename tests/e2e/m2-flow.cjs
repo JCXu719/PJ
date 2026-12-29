@@ -51,7 +51,16 @@ const { chromium } = require('playwright-core')
           errors.push(r.status(), new URL(r.url()).pathname)
       })
       if (action === 'cancel') await p.waitForTimeout(2000)
-      await p.goto(host + '/classrooms/' + path)
+      if (action === 'approve' || action === 'reject') {
+        await p.goto(host + '/home/admin')
+        const level = username === 'classroom01' ? 2 : 1
+        const row = p.locator('.el-table__row').filter({ hasText: '测试组织' })
+        await row.getByText(`第 ${level} 级`, { exact: true }).first().waitFor()
+        await p.getByText('进入审批中心', { exact: true }).click()
+        await p.waitForURL(host + '/classrooms/approvals')
+      } else {
+        await p.goto(host + '/classrooms/' + path)
+      }
       if (action === 'rules') {
         await p.getByText('新增规则', { exact: true }).click()
         const form = p.locator('.el-dialog')

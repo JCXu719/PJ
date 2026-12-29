@@ -2,29 +2,30 @@
   <div>
     <PageHeader eyebrow="运营工作台" title="运营工作台">
       <template #actions>
-        <el-button @click="router.push('/admin/audit-logs')">
+        <el-button v-if="canAudit" @click="router.push('/admin/audit-logs')">
           <AppIcon name="audit" />&nbsp;操作审计
         </el-button>
       </template>
     </PageHeader>
 
+    <el-alert v-for="message in warnings" :key="message" :title="message" type="warning" :closable="false" />
     <div class="metrics-strip">
-      <article v-if="canReview" class="metric">
+      <article v-if="canApprove" class="metric">
         <div class="metric-label"><AppIcon name="clipboard" size="sm" />待审批申请</div>
         <div class="metric-value">{{ m2.pending }} <small>条</small></div>
         <div class="metric-note">按审批链顺序处理</div>
       </article>
-      <article class="metric">
+      <article v-if="canDispatch" class="metric">
         <div class="metric-label"><AppIcon name="wrench" size="sm" />维修处理中</div>
         <div class="metric-value">{{ m3.repairing }} <small>单</small></div>
         <div class="metric-note">{{ m3.pendingAssign }} 单待派发</div>
       </article>
-      <article class="metric">
+      <article v-if="canDispatch" class="metric">
         <div class="metric-label"><AppIcon name="check" size="sm" />待验收</div>
         <div class="metric-value">{{ m3.pendingAcceptance }} <small>单</small></div>
         <div class="metric-note">验收通过后解除座位下架</div>
       </article>
-      <article class="metric">
+      <article v-if="canDispatch" class="metric">
         <div class="metric-label"><AppIcon name="alert" size="sm" />超时工单</div>
         <div class="metric-value">{{ m3.overdue }} <small>单</small></div>
         <div class="metric-note">已触发超时升级规则</div>
@@ -32,7 +33,7 @@
     </div>
 
     <div class="grid-2">
-      <SurfaceCard v-if="canReview" title="教室审批队列" icon="clipboard" flush>
+      <SurfaceCard v-if="canApprove" title="教室审批队列" icon="clipboard" flush>
         <template #extra>
           <button class="link-button" type="button" @click="router.push('/classrooms/approvals')">进入审批中心</button>
         </template>
@@ -48,7 +49,7 @@
         </el-table>
       </SurfaceCard>
 
-      <SurfaceCard title="维修调度队列" icon="wrench" flush>
+      <SurfaceCard v-if="canDispatch" title="维修调度队列" icon="wrench" flush>
         <template #extra>
           <button class="link-button" type="button" @click="router.push('/repairs/dispatch')">进入维修派单</button>
         </template>
@@ -64,7 +65,7 @@
       </SurfaceCard>
     </div>
 
-    <SurfaceCard title="最近操作审计" icon="audit" class="mt-20" flush>
+    <SurfaceCard v-if="canAudit" title="最近操作审计" icon="audit" class="mt-20" flush>
       <template #extra>
         <button class="link-button" type="button" @click="router.push('/admin/audit-logs')">查看全部</button>
       </template>
@@ -98,27 +99,41 @@ import { listAllTickets, ticketStats } from '@/modules/m3-repair/service'
 
 const router = useRouter()
 const auth = useAuthStore()
-const canReview = computed(() => auth.canAccess(['DEPARTMENT_APPROVER', 'CLASSROOM_ADMIN']))
+const allowed = path => auth.canAccess(router.resolve(path).meta.roles)
+const canApprove = allowed('/classrooms/approvals')
+const canDispatch = allowed('/repairs/dispatch')
+const canAudit = allowed('/admin/audit-logs')
+const warnings = ref([])
 const applications = ref([])
 const tickets = ref([])
 const auditLogs = ref([])
-const m2 = ref(statsOverview())
-const m3 = ref(ticketStats())
+const m2 = ref({ pending: '—' })
+const m3 = ref({ repairing: '—', pendingAssign: '—', pendingAcceptance: '—', overdue: '—' })
 
 const pendingApplications = computed(() => applications.value.filter((item) => item.status === 'PENDING_APPROVAL'))
 const openTickets = computed(() => tickets.value.filter((item) => !['COMPLETED', 'CANCELLED'].includes(item.status)))
 
-onMounted(async () => {
-  if (canReview.value) {
+async function loadPanel(label, load) {
+  try {
+    await load()
+  } catch (error) {
+    const reason = error.response?.status === 403 ? '无访问权限' : '数据暂不可用'
+    warnings.value.push(label + '：' + reason)
+  }
+}
+
+onMounted(() => {
+  if (canApprove) loadPanel('教室审批', async () => {
     applications.value = await listAllApplications()
     m2.value = statsOverview()
-  }
-  const [ticketList, auditPage] = await Promise.all([
-    listAllTickets(),
-    listAuditLogs({ size: 6 }),
-  ])
-  tickets.value = ticketList
-  auditLogs.value = auditPage.items || []
-  m3.value = ticketStats()
+  })
+  if (canDispatch) loadPanel('维修调度', async () => {
+    tickets.value = await listAllTickets()
+    m3.value = ticketStats()
+  })
+  if (canAudit) loadPanel('操作审计', async () => {
+    const page = await listAuditLogs({ size: 6 })
+    auditLogs.value = page.items || []
+  })
 })
 </script>

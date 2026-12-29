@@ -12,6 +12,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +22,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -34,6 +37,28 @@ public class NotifyService {
         this.json = json;
         this.accounts = accounts;
         this.rules = rules;
+    }
+
+    // 内部调用方允许通知失败时，回滚到 JDBC 保存点，保留外层业务事务。
+    @Transactional(propagation = Propagation.NESTED)
+    public NotificationReceipt submitInSavepoint(Notification request) {
+        return submit(request);
+    }
+
+    public record DeliveryResult(long receiver, LocalDateTime sentAt, String error) {}
+
+    /** 仅供单接收人通知的业务模块按请求标识同步最终投递状态。 */
+    public Map<String, DeliveryResult> deliveryResults(Source source, List<String> keys) {
+        var results = new HashMap<String, DeliveryResult>();
+        if (keys.isEmpty()) return results;
+        sql.db().query("""
+                SELECT request_key, receiver_id, sent_at, error_message FROM d_notification
+                WHERE source_module=:source AND request_key IN (:keys) AND status IN ('SENT','FAILED')
+                """, Map.of("source", source.name(), "keys", keys), rs -> {
+            results.put(rs.getString("request_key"), new DeliveryResult(rs.getLong("receiver_id"),
+                    rs.getObject("sent_at", LocalDateTime.class), rs.getString("error_message")));
+        });
+        return results;
     }
 
     @Transactional

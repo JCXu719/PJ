@@ -9,6 +9,15 @@ import java.util.Set;
 final class M1Access {
 
     record AdminScope(boolean global, Set<Long> roomIds, Set<Long> departmentIds) {
+        // Store 约定 null 表示全局，空集合表示无匹配教室。
+        Set<Long> allowedRoomIds(com.campus.d.space.service.RoomService rooms) {
+            if (global) return null;
+            if (departmentIds.isEmpty()) return roomIds;
+            Set<Long> ids = new HashSet<>(roomIds);
+            ids.addAll(rooms.getInternalRoomIdsForDepartments(departmentIds));
+            return Set.copyOf(ids);
+        }
+
         boolean allowsRoom(long roomId, Long roomDepartmentId) {
             if (global) {
                 return true;

@@ -63,6 +63,14 @@ for($i=0;$i -lt 55;$i++){if($app.HasExited){Get-Content "$root/app.log" -Tail 5;
 if ($app.HasExited -or $i -ge 55) { throw 'App not ready' }
 node.exe tests/e2e/m2-flow.cjs
 if ($LASTEXITCODE) { throw 'Browser flow failed' }
+# Wait for the final pending task before advancing the clock. Otherwise the
+# delivery worker correctly suppresses the obsolete reminder after expiry.
+for ($n=0; $n -lt 30; $n++) {
+    $sent=mysql.exe @argsDb -N m2check -e "SELECT COUNT(*) FROM d_notification WHERE source_module='M2' AND business_id='3' AND notification_type LIKE 'TODO-%'"
+    if (!$LASTEXITCODE -and $sent -eq 1) { break }
+    Start-Sleep 1
+}
+if ($n -eq 30) { throw 'Pending reminder missing before simulated expiry' }
 mysql.exe @argsDb m2check -e "UPDATE m2_classroom_application SET deadline_at=UTC_TIMESTAMP()+INTERVAL 8 HOUR WHERE id=3"
 if ($LASTEXITCODE) { throw 'Failed to simulate deadline' }
 $check=@'

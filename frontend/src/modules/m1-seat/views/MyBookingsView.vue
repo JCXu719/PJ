@@ -2,6 +2,7 @@
   <div>
     <PageHeader eyebrow="M1 自习座位预约" title="我的预约">
       <template #actions>
+        <ViolationRecords :bookings="bookings" />
         <el-button type="primary" @click="router.push('/seats')">
           <AppIcon name="search" />&nbsp;继续预约
         </el-button>
@@ -48,7 +49,7 @@
           <el-option label="已签到" value="CHECKED_IN" />
           <el-option label="已完成" value="COMPLETED" />
           <el-option label="已取消" value="CANCELLED" />
-          <el-option label="已违约" value="NO_SHOW" />
+          <el-option label="未签到取消" value="NO_SHOW" />
         </el-select>
       </template>
 
@@ -66,7 +67,7 @@
           </template>
         </el-table-column>
         <el-table-column label="状态" width="110">
-          <template #default="{ row }"><StatusTag :status="row.status" /></template>
+          <template #default="{ row }"><StatusTag :status="row.status" :label="row.status === 'NO_SHOW' ? '未签到取消' : ''" /></template>
         </el-table-column>
         <el-table-column label="补充信息" min-width="180">
           <template #default="{ row }">
@@ -119,6 +120,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import ViolationRecords from './ViolationRecords.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import SurfaceCard from '@/components/SurfaceCard.vue'
 import StatusTag from '@/components/StatusTag.vue'

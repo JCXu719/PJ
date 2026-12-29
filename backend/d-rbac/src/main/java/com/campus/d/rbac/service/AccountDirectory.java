@@ -1,10 +1,13 @@
 package com.campus.d.rbac.service;
 
+import com.campus.common.exception.ApiException;
 import com.campus.d.rbac.domain.RoleAssignment;
 import com.campus.d.rbac.mapper.RoleMapper;
 import com.campus.d.rbac.mapper.UserMapper;
 import java.util.List;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AccountDirectory {
@@ -17,6 +20,14 @@ public class AccountDirectory {
     }
 
     public record Account(long id, String name, String email, Long departmentId) {}
+
+    // 即使还没有预约记录，也能按学生串行化跨房间的并发申请。
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockForReservation(long id) {
+        if (users.lockId(id) == null) {
+            throw ApiException.forbidden();
+        }
+    }
 
     public Account find(long id) {
         var user = users.findById(id);
