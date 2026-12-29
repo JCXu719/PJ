@@ -96,7 +96,7 @@ import StatusTag from '@/components/StatusTag.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { useAuthStore } from '@/stores/auth'
-import { approveApplication, listAllApplications, listPendingForRole, rejectApplication } from '../service'
+import { approveApplication, listAllApplications, listPendingForRole, rejectApplication } from '../service.mock'
 
 const auth = useAuthStore()
 const tab = ref('pending')

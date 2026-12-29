@@ -1,7 +1,5 @@
 import { todayAt } from '@/utils/date'
 
-// 演示数据层：M2 接口契约尚未建立，页面通过本文件访问数据。
-// 契约确认后替换为真实 api 调用即可。
 
 const delay = (ms = 160) => new Promise((resolve) => setTimeout(resolve, ms))
 const clone = (value) => JSON.parse(JSON.stringify(value))

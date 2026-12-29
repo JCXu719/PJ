@@ -98,8 +98,15 @@ public class ResourceSync {
             return;
         }
         bridge.lock(row.room());
-        availability.requireAvailable(row.room(),row.department(),
-                new ClassroomAvailability.Slot(row.start(),row.end()),row.count());
+        try {
+            availability.requireAvailable(row.room(),row.department(),
+                    new ClassroomAvailability.Slot(row.start(),row.end()),row.count());
+        } catch (ApiException unavailable) {
+            // No M1 write has happened yet. Keep the room lock until the conflict is recorded.
+            if (!"M2_ROOM_UNAVAILABLE".equals(unavailable.getCode())) throw unavailable;
+            complete(job,false);
+            return;
+        }
         long operator = db.queryForObject("""
                 SELECT operator_id FROM m2_approval_task WHERE application_id=? AND status='已通过'
                 ORDER BY step_no DESC LIMIT 1

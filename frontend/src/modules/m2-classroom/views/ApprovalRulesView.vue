@@ -90,7 +90,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import SurfaceCard from '@/components/SurfaceCard.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { listDepartments } from '@/api/d-rbac'
-import { listRules, saveRule, toggleRule } from '../service'
+import { listRules, saveRule, toggleRule } from '../service.mock'
 
 const rules = ref([])
 const departments = ref([])

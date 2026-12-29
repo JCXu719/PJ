@@ -9,7 +9,7 @@
     </PageHeader>
 
     <div class="metrics-strip">
-      <article class="metric">
+      <article v-if="canReview" class="metric">
         <div class="metric-label"><AppIcon name="clipboard" size="sm" />待审批申请</div>
         <div class="metric-value">{{ m2.pending }} <small>条</small></div>
         <div class="metric-note">按审批链顺序处理</div>
@@ -32,15 +32,15 @@
     </div>
 
     <div class="grid-2">
-      <SurfaceCard title="教室审批队列" icon="clipboard" flush>
+      <SurfaceCard v-if="canReview" title="教室审批队列" icon="clipboard" flush>
         <template #extra>
           <button class="link-button" type="button" @click="router.push('/classrooms/approvals')">进入审批中心</button>
         </template>
         <el-table :data="pendingApplications.slice(0, 4)" style="width: 100%">
           <el-table-column prop="roomName" label="教室" min-width="150" />
-          <el-table-column prop="applicantName" label="申请人" width="100" />
+          <el-table-column prop="organizationName" label="组织" min-width="100" />
           <el-table-column label="当前环节" width="120">
-            <template #default="{ row }">{{ row.steps[row.currentStep]?.roleName || '—' }}</template>
+            <template #default="{ row }">{{ row.currentStepNo ? '第 ' + row.currentStepNo + ' 级' : row.steps?.[row.currentStep]?.roleName || '—' }}</template>
           </el-table-column>
           <el-table-column label="状态" width="100">
             <template #default="{ row }"><StatusTag :status="row.status" /></template>
@@ -85,6 +85,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { useAuthStore } from '@/stores/auth'
 import { useRouter } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
 import SurfaceCard from '@/components/SurfaceCard.vue'
@@ -96,6 +97,8 @@ import { listAllApplications, statsOverview } from '@/modules/m2-classroom/servi
 import { listAllTickets, ticketStats } from '@/modules/m3-repair/service'
 
 const router = useRouter()
+const auth = useAuthStore()
+const canReview = computed(() => auth.canAccess(['DEPARTMENT_APPROVER', 'CLASSROOM_ADMIN']))
 const applications = ref([])
 const tickets = ref([])
 const auditLogs = ref([])
@@ -106,15 +109,16 @@ const pendingApplications = computed(() => applications.value.filter((item) => i
 const openTickets = computed(() => tickets.value.filter((item) => !['COMPLETED', 'CANCELLED'].includes(item.status)))
 
 onMounted(async () => {
-  const [applicationList, ticketList, auditPage] = await Promise.all([
-    listAllApplications(),
+  if (canReview.value) {
+    applications.value = await listAllApplications()
+    m2.value = statsOverview()
+  }
+  const [ticketList, auditPage] = await Promise.all([
     listAllTickets(),
     listAuditLogs({ size: 6 }),
   ])
-  applications.value = applicationList
   tickets.value = ticketList
   auditLogs.value = auditPage.items || []
-  m2.value = statsOverview()
   m3.value = ticketStats()
 })
 </script>

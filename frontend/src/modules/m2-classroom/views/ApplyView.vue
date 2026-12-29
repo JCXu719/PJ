@@ -79,7 +79,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import SurfaceCard from '@/components/SurfaceCard.vue'
 import { listRooms } from '@/api/d-space'
 import { useAuthStore } from '@/stores/auth'
-import { createApplication, flowPreview, refreshFlowPreview } from '../service'
+import { createApplication, flowPreview, refreshFlowPreview } from '../service.mock'
 import { todayAt, timeOptions } from '@/utils/date'
 
 const router = useRouter()

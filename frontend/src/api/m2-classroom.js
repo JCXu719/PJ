@@ -43,7 +43,3 @@ export function updateApprovalRule(ruleId, payload) {
 export function toggleApprovalRule(ruleId, enabled, version) {
   return http.put(`/approval-rules/${ruleId}/status`, { enabled, version })
 }
-
-export function previewApprovalFlow(params = {}) {
-  return http.get('/approval-rules/preview', { params })
-}
