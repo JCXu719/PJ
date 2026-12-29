@@ -61,24 +61,24 @@ export async function assignTicket(ticketId, workerId, note) {
   return api.assignRepairOrder(ticketId, { workerId, note })
 }
 
-export async function startRepair(ticketId, actorName) {
-  return api.startRepairOrder(ticketId, { actorName })
+export async function startRepair(ticketId) {
+  return api.startRepairOrder(ticketId)
 }
 
-export async function addProgress(ticketId, note, actorName) {
-  return api.addRepairProgress(ticketId, { note, actorName })
+export async function addProgress(ticketId, note) {
+  return api.addRepairProgress(ticketId, { note })
 }
 
 export async function submitCompletion(ticketId, result, actorName, attachmentIds) {
   return api.completeRepairOrder(ticketId, { result, attachmentIds })
 }
 
-export async function acceptTicket(ticketId, passed, note, actorName) {
-  return api.acceptRepairOrder(ticketId, { passed, note, actorName })
+export async function acceptTicket(ticketId, passed, note) {
+  return api.acceptRepairOrder(ticketId, { passed, note })
 }
 
-export async function cancelTicket(ticketId, reason, actorName) {
-  return api.cancelRepairOrder(ticketId, { reason, actorName })
+export async function cancelTicket(ticketId, reason) {
+  return api.cancelRepairOrder(ticketId, { reason })
 }
 
 export async function evaluateTicket(ticketId, score, comment) {

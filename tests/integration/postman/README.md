@@ -14,7 +14,13 @@
 - 对齐版本：`docs/api/module-M1-seat.openapi.yaml`
 - 覆盖范围：11 个接口共 26 条用例（座位占用查询、创建预约与并发冲突、学生/管理员取消、教室每小时 6 位签到码、学生签到、信用与限制、运营统计、违约查询与超管误记更正）。
 
-## 3. 使用 Newman 运行示例
+## 3. 模块 M3：物业报修工单（`m3-repair`）
+
+- 集合文件：`m3-repair.postman_collection.json`
+- 对齐版本：`docs/api/module-M3-repair.openapi.yaml`
+- 覆盖范围：16 个接口共 40 条用例（故障上报与幂等、工单可见范围、派单/改派、开工与进度、完工凭证、验收与返修、评价、撤销、通知与审计越权）。
+
+## 4. 使用 Newman 运行示例
 
 先启动本地后端（默认 `http://localhost:8080`），通过 `POST /api/v1/auth/login` 获取管理员与学生 JWT 后执行：
 
@@ -29,4 +35,11 @@ npx newman run tests/integration/postman/m1-seat.postman_collection.json \
   --env-var "adminToken=<ADMIN_JWT>" \
   --env-var "studentToken=<STUDENT_JWT>" \
   --env-var "otherStudentToken=<OTHER_STUDENT_JWT>"
+
+npx newman run tests/integration/postman/m3-repair.postman_collection.json \
+  --env-var "baseUrl=http://localhost:8080/api/v1" \
+  --env-var "studentToken=<STUDENT01_JWT>" \
+  --env-var "otherStudentToken=<STUDENT02_JWT>" \
+  --env-var "adminToken=<OPS01_JWT>" \
+  --env-var "workerToken=<WORKER01_JWT>"
 ```
