@@ -45,3 +45,7 @@ POST /api/v1/classroom-applications/{applicationId}/reject。成功返回 204，
 ## M2-007 撤销本人申请
 
 POST /api/v1/classroom-applications/{applicationId}/cancel。成功返回 204，重复操作或旧版本返回 409。M2ActionTest 使用隔离数据库和真实 JWT。
+
+## M2-011 审批规则配置
+
+ApprovalRuleController 提供列表、新增、编辑和启停。ApprovalRules 通过 D-RBAC 校验当前用户的全局管理角色、院系和审批人，通过 D-Space 的教室快照验证教室 ID。运行 M2RuleIntegrationTest 需要隔离 MySQL 及 M2_TEST_DEMO_DB=true。规则审计尚未向 D 投递。

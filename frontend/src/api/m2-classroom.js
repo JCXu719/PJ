@@ -24,8 +24,8 @@ export function cancelClassroomApplication(applicationId, payload) {
   return http.post(`/classroom-applications/${applicationId}/cancel`, payload)
 }
 
-export function listApprovalRules() {
-  return http.get('/approval-rules')
+export function listApprovalRules(params = {}) {
+  return http.get('/approval-rules', { params })
 }
 
 export function createApprovalRule(payload) {
@@ -36,8 +36,8 @@ export function updateApprovalRule(ruleId, payload) {
   return http.put(`/approval-rules/${ruleId}`, payload)
 }
 
-export function toggleApprovalRule(ruleId, enabled) {
-  return http.put(`/approval-rules/${ruleId}/status`, { enabled })
+export function toggleApprovalRule(ruleId, enabled, version) {
+  return http.put(`/approval-rules/${ruleId}/status`, { enabled, version })
 }
 
 export function previewApprovalFlow(params = {}) {
