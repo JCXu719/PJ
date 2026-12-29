@@ -35,8 +35,8 @@ export function assignRepairOrder(orderId, payload) {
   return http.post(`/repair-orders/${orderId}/assign`, payload)
 }
 
-export function startRepairOrder(orderId, payload) {
-  return http.post(`/repair-orders/${orderId}/start`, payload)
+export function startRepairOrder(orderId) {
+  return http.post(`/repair-orders/${orderId}/start`)
 }
 
 export function addRepairProgress(orderId, payload) {
