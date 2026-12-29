@@ -11,6 +11,43 @@ tags:
 security:
   - bearerAuth: []
 paths:
+  /api/v1/classroom-availability:
+    get:
+      operationId: listAvailableClassrooms
+      summary: 教师查询同一天北京时间整点时段（M2-002）
+      parameters:
+        - { name: startAt, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: endAt, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: campus, in: query, schema: { type: string } }
+        - { name: building, in: query, schema: { type: string } }
+        - { name: minCapacity, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: 可选状态仅供参考，提交与占用时再次校验
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  page: { type: integer }
+                  size: { type: integer }
+                  total: { type: integer, format: int64 }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        roomId: { type: string }
+                        name: { type: string }
+                        campus: { type: string }
+                        building: { type: string, nullable: true }
+                        capacity: { type: integer }
+                        available: { type: boolean }
+        '400': { description: 时间或筛选条件不合法 }
+        '401': { description: 未登录 }
+        '403': { description: 无教师授权 }
   /api/v1/classroom-applications:
     post:
       tags:

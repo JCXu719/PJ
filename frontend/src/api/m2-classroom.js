@@ -1,5 +1,9 @@
 import http from './http'
 
+export function listAvailableClassrooms(params) {
+  return http.get('/classroom-availability', { params })
+}
+
 export function getClassroomApplication(id) {
   return http.get(`/classroom-applications/${id}`)
 }
