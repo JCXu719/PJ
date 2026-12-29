@@ -95,7 +95,9 @@ watch(approval, reset, { immediate: true })
         <template #default="{ row }">{{ format(row.startAt) }}<br />至 {{ format(row.endAt) }}</template>
       </el-table-column>
       <el-table-column label="审批进度" min-width="135">
-        <template #default="{ row }">{{ states[row.status] }} {{ row.currentStepNo ? '第 ' + row.currentStepNo + ' 级' : '' }}</template>
+        <template #default="{ row }">{{ states[row.status] }}
+            <span v-if="row.resourceStatus === 'RELEASING'"> · 资源释放处理中</span>
+            <span v-if="row.resourceStatus === 'SYNC_FAILED'"> · 资源同步异常</span> {{ row.currentStepNo ? '第 ' + row.currentStepNo + ' 级' : '' }}</template>
       </el-table-column>
       <el-table-column label="操作">
         <template #default="{ row }"><el-button link type="primary" @click="open(row)">查看详情</el-button></template>

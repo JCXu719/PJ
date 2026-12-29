@@ -30,4 +30,16 @@ class M2ActionUnitTest {
         assertFalse(ApplicationActions.needsRelease(
                 new ApplicationActions.Application(1, 102, 1, 9, "待审批", 0, 1, "未占用")));
     }
+
+    @Test
+    void cancellationChecksBothOwnershipAndCurrentRole() {
+        var app = new ApplicationActions.Application(1, 102, 7, 9, "已批准", 1, 0, "已占用");
+        var grant = new RoleAssignment();
+        grant.setRoleCode("TEACHER");
+        assertThrows(ApiException.class, () -> ApplicationActions.checkOwner(
+                new CurrentUser(105L, "other", List.of(grant)), app));
+        assertThrows(ApiException.class, () -> ApplicationActions.checkOwner(
+                new CurrentUser(102L, "former", List.of()), app));
+        assertTrue(ApplicationActions.needsRelease(app));
+    }
 }

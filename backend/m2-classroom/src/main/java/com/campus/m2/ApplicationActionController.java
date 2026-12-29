@@ -27,4 +27,11 @@ public class ApplicationActionController {
                        @RequestBody ApplicationActions.Decision input) {
         actions.reject(user, ApplicationQuery.positive(id, "applicationId"), input);
     }
+
+    @PostMapping("/cancel")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancel(@AuthenticationPrincipal CurrentUser user, @PathVariable("id") String id,
+                       @RequestBody ApplicationActions.Cancellation input) {
+        actions.cancel(user, ApplicationQuery.positive(id, "applicationId"), input);
+    }
 }
