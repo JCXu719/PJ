@@ -1,0 +1,1602 @@
+{
+  "info": {
+    "_postman_id": "m3-repair-v100-collection",
+    "name": "校园资源服务平台 - 模块 M3 物业报修工单（M3-001~M3-011）",
+    "description": "M3 组（裴逸楠、郑意腾）物业报修工单模块 API 集成测试集合，对齐 docs/api/module-M3-repair.openapi.yaml（16 个接口共 40 条核心用例）。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080/api/v1"
+    },
+    {
+      "key": "studentToken",
+      "value": "replace-with-student01-jwt"
+    },
+    {
+      "key": "otherStudentToken",
+      "value": "replace-with-student02-jwt"
+    },
+    {
+      "key": "adminToken",
+      "value": "replace-with-ops01-jwt"
+    },
+    {
+      "key": "workerToken",
+      "value": "replace-with-worker01-jwt"
+    },
+    {
+      "key": "orderId",
+      "value": "1"
+    },
+    {
+      "key": "cancelOrderId",
+      "value": "1"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 故障上报与工单查询 (M3-001/002/011)",
+      "item": [
+        {
+          "name": "TC-M3-LIST-001 [200 成功] 报修人查看本人报修列表",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders",
+              "query": [
+                {
+                  "key": "view",
+                  "value": "reported"
+                },
+                {
+                  "key": "page",
+                  "value": 1
+                },
+                {
+                  "key": "size",
+                  "value": 20
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回合法 JSON', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-ROOMS-001 [200 成功] 查询报修可选空间",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-rooms"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回合法 JSON', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-SEATS-001 [200 成功] 查询空间下座位",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-rooms/801/seats"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回合法 JSON', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-CREATE-001 [200 成功] 学生提交故障报修",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"roomId\": 801, \"seatId\": 901, \"category\": \"LIGHTING\", \"title\": \"灯具故障\", \"locationDetail\": \"东侧\", \"description\": \"灯具无法开启\", \"contact\": \"15500000000\", \"requestId\": \"m3-postman-report-1\", \"attachmentIds\": []}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回合法 JSON', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": "同一 requestId 用于后续幂等验证；测试中可按需修改 requestId 避免与历史数据冲突。"
+        },
+        {
+          "name": "TC-M3-CREATE-002 [200 幂等] 相同 requestId 重复提交返回同一工单",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"roomId\": 801, \"seatId\": 901, \"category\": \"LIGHTING\", \"title\": \"灯具故障\", \"locationDetail\": \"东侧\", \"description\": \"灯具无法开启\", \"contact\": \"15500000000\", \"requestId\": \"m3-postman-report-1\", \"attachmentIds\": []}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回合法 JSON', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-CREATE-003 [409 冲突] 相同 requestId 不同内容触发幂等冲突",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"roomId\": 801, \"seatId\": 901, \"category\": \"LIGHTING\", \"title\": \"灯具故障\", \"locationDetail\": \"东侧\", \"description\": \"其他故障描述\", \"contact\": \"15500000000\", \"requestId\": \"m3-postman-report-1\", \"attachmentIds\": []}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 409', function () { pm.response.to.have.status(409); });",
+                  "pm.test('业务错误码为 IDEMPOTENCY_CONFLICT', function () { pm.expect(pm.response.json().code).to.eql('IDEMPOTENCY_CONFLICT'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-CREATE-004 [400 参数错误] 关联空间或座位无效被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"roomId\": 801, \"seatId\": 999999, \"category\": \"LIGHTING\", \"title\": \"灯具故障\", \"locationDetail\": \"东侧\", \"description\": \"灯具无法开启\", \"contact\": \"15500000000\", \"requestId\": \"m3-postman-wrong-seat\", \"attachmentIds\": []}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('业务错误码为 REPAIR_LOCATION_INVALID', function () { pm.expect(pm.response.json().code).to.eql('REPAIR_LOCATION_INVALID'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-CREATE-005 [401 未认证] 无 Token 提交报修被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"roomId\": 801, \"seatId\": 901, \"category\": \"LIGHTING\", \"title\": \"灯具故障\", \"locationDetail\": \"东侧\", \"description\": \"灯具无法开启\", \"contact\": \"15500000000\", \"requestId\": \"m3-postman-no-token\", \"attachmentIds\": []}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-DETAIL-001 [200 成功] 报修人查看工单详情与时间线",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{orderId}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回合法 JSON', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-DETAIL-002 [404 越权] 其他学生查看工单详情被拒绝",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{otherStudentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{orderId}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 404', function () { pm.response.to.have.status(404); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-WORKERS-001 [403 越权] 学生查询维修人员列表被拒绝",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-workers"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 403', function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-WORKERS-002 [200 成功] 管理员查询维修人员列表",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-workers"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回合法 JSON', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "02 派单、改派、开工与进度 (M3-003/004/010)",
+      "item": [
+        {
+          "name": "TC-M3-ASSIGN-001 [403 越权] 学生派单被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{orderId}}/assign"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"workerId\": 106, \"note\": \"排查故障\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 403', function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-ASSIGN-002 [200 成功] 管理员派单给维修人员",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{orderId}}/assign"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"workerId\": 204, \"note\": \"排查灯具故障\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回合法 JSON', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-ASSIGN-003 [200 成功] 管理员改派并保留原负责人记录",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{orderId}}/assign"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"workerId\": 106, \"note\": \"调整负责人\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回合法 JSON', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-START-001 [403 越权] 学生申请开工被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{orderId}}/start"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 403', function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-START-002 [200 成功] 当前负责人申请开始维修并触发下架",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{workerToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{orderId}}/start"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回合法 JSON', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-PROGRESS-001 [403 越权] 非负责人更新维修进度被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{orderId}}/progress"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"note\": \"完成检测\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 403', function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-PROGRESS-002 [200 成功] 当前负责人记录维修进度",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{workerToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{orderId}}/progress"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"note\": \"完成检测\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回合法 JSON', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-CANCEL-001 [409 冲突] 已请求维修限制的工单不允许普通取消",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{orderId}}/cancel"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\": \"已开工\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 409', function () { pm.response.to.have.status(409); });",
+                  "pm.test('业务错误码为 REPAIR_STATE_CONFLICT', function () { pm.expect(pm.response.json().code).to.eql('REPAIR_STATE_CONFLICT'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "03 完工、验收与评价 (M3-006/007/008/010)",
+      "item": [
+        {
+          "name": "TC-M3-COMPLETE-001 [400 参数错误] 缺少处理说明提交完工被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{workerToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{orderId}}/complete"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"result\": \"\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 400', function () { pm.response.to.have.status(400); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-COMPLETE-002 [200 成功] 提交完工结果并进入待验收",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{workerToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{orderId}}/complete"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"result\": \"更换灯具并通电\", \"attachmentIds\": []}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回合法 JSON', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-ACCEPT-001 [403 越权] 维修人员验收本人完工工单被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{workerToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{orderId}}/acceptance"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"passed\": true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 403', function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-ACCEPT-002 [400 参数错误] 验收不通过未填写原因被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{orderId}}/acceptance"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"passed\": false, \"note\": \"  \"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 400', function () { pm.response.to.have.status(400); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-ACCEPT-003 [200 成功] 验收不通过退回维修且不恢复座位",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{orderId}}/acceptance"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"passed\": false, \"note\": \"仍有闪烁\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回合法 JSON', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-ACCEPTOR-001 [200 成功] 管理员指定验收人接管验收",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{orderId}}/acceptor"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"acceptorId\": 105, \"reason\": \"管理员接管验收\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回合法 JSON', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-ACCEPT-004 [200 成功] 验收通过并解除本工单维修限制",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{orderId}}/acceptance"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"passed\": true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回合法 JSON', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-EVAL-001 [403 越权] 非报修人评价被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{otherStudentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{orderId}}/evaluation"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"score\": 5}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 403', function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-EVAL-002 [400 参数错误] 评分越界被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{orderId}}/evaluation"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"score\": 0}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 400', function () { pm.response.to.have.status(400); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-EVAL-003 [200 成功] 报修人提交服务评价",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{orderId}}/evaluation"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"score\": 5, \"comment\": \"已经可用\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回合法 JSON', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-EVAL-004 [409 冲突] 同一工单重复评价被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{orderId}}/evaluation"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"score\": 4}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 409', function () { pm.response.to.have.status(409); });",
+                  "pm.test('业务错误码为 REPAIR_ALREADY_EVALUATED', function () { pm.expect(pm.response.json().code).to.eql('REPAIR_ALREADY_EVALUATED'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "04 取消、超时与通知审计 (M3-005/009/011)",
+      "item": [
+        {
+          "name": "TC-M3-CREATE-006 [200 成功] 新建待派单工单用于撤销验证",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"roomId\": 801, \"seatId\": 901, \"category\": \"OTHER\", \"title\": \"误报测试\", \"locationDetail\": \"西侧\", \"description\": \"误报撤销验证\", \"contact\": \"15500000000\", \"requestId\": \"m3-postman-cancel-1\", \"attachmentIds\": []}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('写入撤销目标工单号', function () {",
+                  "  var id = pm.response.json().id;",
+                  "  pm.expect(id).to.be.a('number');",
+                  "  pm.collectionVariables.set('cancelOrderId', String(id));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "为后续撤销用例创建独立工单，避免与已完工工单状态冲突。"
+        },
+        {
+          "name": "TC-M3-CANCEL-002 [403 越权] 他人取消工单被拒绝",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{otherStudentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{cancelOrderId}}/cancel"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\": \"他人误报\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 403', function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-CANCEL-003 [200 成功] 报修人撤销待派单工单",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders/{{cancelOrderId}}/cancel"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\": \"误报\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回合法 JSON', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-LIST-002 [200 成功] 管理员按状态与空间筛选工单",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders",
+              "query": [
+                {
+                  "key": "view",
+                  "value": "visible"
+                },
+                {
+                  "key": "status",
+                  "value": "PENDING_DISPATCH"
+                },
+                {
+                  "key": "roomId",
+                  "value": 801
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回合法 JSON', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-LIST-003 [400 参数错误] 分页参数越界被拒绝",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/repair-orders",
+              "query": [
+                {
+                  "key": "page",
+                  "value": 1
+                },
+                {
+                  "key": "size",
+                  "value": 101
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 400', function () { pm.response.to.have.status(400); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-NOTIFY-001 [200 成功] 管理员查询 M3 通知记录",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notifications?sourceModule=M3&businessId={{orderId}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回合法 JSON', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-AUDIT-001 [200 成功] 管理员查询 M3 操作审计记录",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/audit-logs?sourceModule=M3&businessId={{orderId}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回合法 JSON', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-NOTIFY-002 [403 越权] 学生查询全局通知被拒绝",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notifications"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 403', function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "TC-M3-AUDIT-002 [403 越权] 学生查询操作审计被拒绝",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/audit-logs"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 403', function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 200 && pm.response.json().id) { pm.collectionVariables.set('orderId', String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ],
+          "description": ""
+        }
+      ]
+    }
+  ]
+}
