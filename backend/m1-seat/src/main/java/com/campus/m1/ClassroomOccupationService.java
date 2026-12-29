@@ -54,6 +54,17 @@ public class ClassroomOccupationService {
         }
         roomService.lockForReservation(roomId);
         LocalDateTime now = LocalDateTime.now(clock).withNano(0);
+        List<ConstraintRow> existingConstraints = store.findActiveConstraintsInRange(startTime, endTime, roomId);
+        for (ConstraintRow constraint : existingConstraints) {
+            if ("M3".equals(constraint.sourceModule())) {
+                throw ApiException.conflict("ROOM_UNDER_MAINTENANCE",
+                        "该教室存在生效中的维修限制，暂不可办理整教室占用");
+            }
+            if ("M2".equals(constraint.sourceModule()) && !applicationId.equals(constraint.sourceId())) {
+                throw ApiException.conflict("ROOM_ALREADY_OCCUPIED",
+                        "该教室目标时段已被其他整教室申请占用");
+            }
+        }
         List<ReservationRow> overlapping = store.lockOverlappingRoomReservations(roomId, startTime, endTime);
         boolean hasCheckedIn = overlapping.stream().anyMatch(r -> "CHECKED_IN".equals(r.status()));
         if (hasCheckedIn) {
