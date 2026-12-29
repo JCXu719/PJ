@@ -87,4 +87,15 @@ public class ApplicationEvents implements NotificationRelevance {
                     && receiver != row.applicant() && directory.eligible(row.role(), row.scope()).contains(receiver);
         });
     }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void releaseConfirmed(long id) {
+        var row = snapshot(id).get(0);
+        String key = UUID.randomUUID().toString();
+        save(key, id, row.status().equals("已撤销") ? "主动撤销" :
+                row.status().equals("已驳回") ? "审批驳回" : "超时撤销", "审计服务",
+                new Audit(key, Source.M2, Business.APPLICATION, Long.toString(id), row.room(), row.department(),
+                        null, "释放确认", row.status(), row.status(), "已收到 M1 释放确认", Result.SUCCESS,
+                        OffsetDateTime.now(ZoneId.of("Asia/Shanghai")).withNano(0)));
+    }
 }

@@ -143,4 +143,28 @@ class M2SubmissionTest {
                 SELECT status FROM m1_seat_constraint WHERE source_module='M1' AND source_id='9001'
                 """,String.class));
     }
+
+    @Test
+    void consumesOnlyLatestReleaseAndKeepsOtherConstraints() throws Exception {
+        long id = approvedChain();
+        sync.scan();
+        int version = db.queryForObject("SELECT version FROM m2_classroom_application WHERE id=?",Integer.class,id);
+        mvc.perform(post("/api/v1/classroom-applications/"+id+"/cancel")
+                .header("Authorization","Bearer "+auth.login(new LoginRequest("teacher01","Demo@123")).accessToken())
+                .contentType("application/json").content("{\"reason\":\"计划调整\",\"version\":"+version+"}"))
+                .andExpect(status().isNoContent());
+        db.update("""
+                INSERT INTO m1_seat_constraint(room_id,seat_id,source_module,source_id,start_time,end_time)
+                VALUES(8801,99,'M1','9001',?,?)
+                """,day+" 10:00:00",day+" 11:00:00");
+        sync.scan();
+        sync.scan();
+        assertEquals(installed() ? "已释放" : "释放处理中",
+                db.queryForObject("SELECT resource_status FROM m2_classroom_application WHERE id=?",String.class,id));
+        assertEquals("ACTIVE", db.queryForObject(
+                "SELECT status FROM m1_seat_constraint WHERE source_module='M1' AND source_id='9001'",String.class));
+        assertEquals(0,db.queryForObject("""
+                SELECT COUNT(*) FROM m1_seat_constraint WHERE source_module='M2' AND source_id=? AND status='ACTIVE'
+                """,Integer.class,Long.toString(id)));
+    }
 }

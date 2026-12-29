@@ -45,10 +45,11 @@ public class ResourceSync {
 
     @Scheduled(fixedDelayString = "${m2.sync.delay:10000}")
     public void scan() {
+        endReservations();
         if (!bridge.installed()) return;
         var jobs = db.query("""
                 SELECT id,application_id,resource_revision,desired_state,version,retry_count
-                FROM m2_resource_sync WHERE desired_state='占用' AND
+                FROM m2_resource_sync WHERE
                 """ + DUE + " ORDER BY next_retry_at,id LIMIT 50", (r,i) -> new Job(r.getLong(1),r.getLong(2),
                 r.getLong(3),r.getString(4),r.getInt(5),r.getInt(6)));
         for (var job : jobs) {
@@ -77,16 +78,23 @@ public class ResourceSync {
                 UPDATE m2_resource_sync SET status='执行中',lease_until=NOW()+INTERVAL 1 MINUTE,
                   version=version+1,updated_at=NOW() WHERE id=? AND version=? AND
                 """ + DUE, job.id(),job.version()) != 1) return;
-        if (row.revision() != job.revision() || !"资源确认中".equals(row.state()) || !row.inTime()) {
+        boolean release = "释放".equals(job.target());
+        boolean valid = release ? Set.of("已撤销","超时撤销","已驳回","已结束").contains(row.state())
+                : "资源确认中".equals(row.state()) && row.inTime();
+        if (row.revision() != job.revision() || !valid) {
             finish(job,"已过时",null);
             return;
         }
         if (failure != null) {
-            if (failure instanceof ApiException api && CONFLICTS.contains(api.getCode())) {
+            if (!release && failure instanceof ApiException api && CONFLICTS.contains(api.getCode())) {
                 complete(job,false);
             } else {
                 retry(job);
             }
+            return;
+        }
+        if (release) {
+            release(job, row);
             return;
         }
         bridge.lock(row.room());
@@ -138,5 +146,38 @@ public class ResourceSync {
                 UPDATE m2_classroom_application SET resource_status='同步失败',updated_at=NOW(),version=version+1
                 WHERE id=? AND resource_status<>'同步失败'
                 """,job.app());
+    }
+
+    private void release(Job job, Snapshot row) {
+        // Preserve the initiating user where available. Timeout cleanup has no human operator.
+        Long user = db.queryForObject("""
+                SELECT MAX(operator_id) FROM m2_application_log WHERE application_id=?
+                AND action IN ('主动撤销','审批驳回')
+                """, Long.class, job.app());
+        bridge.release(Long.toString(job.app()), row.room(), user == null ? 0L : user, row.state());
+        db.update("""
+                UPDATE m2_classroom_application SET resource_status='已释放',version=version+1,updated_at=NOW()
+                WHERE id=? AND resource_revision=?
+                """, job.app(),job.revision());
+        finish(job,"已成功",null);
+        events.releaseConfirmed(job.app());
+    }
+
+    private void endReservations() {
+        for (long id : db.queryForList("""
+                SELECT id FROM m2_classroom_application WHERE status='已批准' AND end_at<=NOW()
+                ORDER BY end_at LIMIT 100
+                """, Long.class)) {
+            tx.executeWithoutResult(ignored -> {
+                // M1 constraints use [start,end), so no restriction survives the end time.
+                if (db.update("""
+                        UPDATE m2_classroom_application SET status='已结束',closed_at=NOW(),resource_status='已释放',
+                          version=version+1,updated_at=NOW() WHERE id=? AND status='已批准' AND end_at<=NOW()
+                        """, id) == 1) {
+                    log(id,"预约结束","已批准","已结束");
+                    events.recordChange(id,"预约结束",null,"已批准");
+                }
+            });
+        }
     }
 }

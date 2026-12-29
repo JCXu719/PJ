@@ -58,4 +58,8 @@ final class M1ClassroomBridge {
             throw new IllegalStateException("M1 未确认资源操作");
         }
     }
+
+    void release(String id, long room, long operator, String reason) {
+        verify(invoke(service(), "releaseRoom", id, room, operator, reason), id, room, "RELEASED");
+    }
 }
