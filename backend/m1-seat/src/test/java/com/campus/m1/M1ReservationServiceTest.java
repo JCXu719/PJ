@@ -67,6 +67,11 @@ class M1ReservationServiceTest {
 
         ReservationDTO dto = service.create(student, req);
 
+        var order = inOrder(accounts, store, roomService, seatService);
+        order.verify(accounts).lockForReservation(101L);
+        order.verify(store).findReservationByRequestKey("req-001");
+        order.verify(roomService).lockForReservation(10L);
+        order.verify(seatService).getInternalSeatSnapshot(100L);
         assertEquals(55L, dto.id());
         assertEquals("PENDING_CHECKIN", dto.status());
         assertEquals("09:00", dto.start());
@@ -122,6 +127,7 @@ class M1ReservationServiceTest {
 
         ReservationDTO dto = service.create(student, new CreateReservationRequest(10L, 100L, today, "09:00", "11:00", "dup-key"));
         assertEquals(77L, dto.id());
+        verify(roomService, never()).lockForReservation(anyLong());
         verify(store, never()).insertReservation(any(), anyLong(), anyLong(), anyLong(), any(), any());
     }
 
@@ -180,6 +186,13 @@ class M1ReservationServiceTest {
         assertEquals(1, resp.items().size());
         assertEquals(100L, resp.items().get(0).seatId());
         assertEquals(List.of(20L), resp.blockedRoomIds());
+    }
+
+    @Test
+    void emptyDepartmentMustNotFallBackToGlobalReservations() {
+        var scoped = user(203, "dept", "CLASSROOM_ADMIN", "DEPARTMENT", 1L);
+        service.list(scoped, ViewMode.ADMIN, null, null, null, null, null, 1, 20);
+        verify(store).countReservations(null, java.util.Set.of(), null, null, null, null, null);
     }
 
     private static CurrentUser user(long id, String username, String roleCode, String scopeType, Long refId) {

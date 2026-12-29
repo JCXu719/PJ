@@ -601,7 +601,7 @@ test('筛选重置与固定/导轨插座独立筛选传递正确查询参数', a
   assert.equal(seatView.hasFilters, false)
 })
 
-test('M1 预约管理与签到码页以 ADMIN 视角加载空间并支持翻页，不触发 403', async t => {
+test('M1 全局运营管理以 ADMIN 视角分页加载空间', async t => {
   const calls = []
   http.defaults.adapter = async config => {
     calls.push([config.url, config.params])
@@ -625,4 +625,25 @@ test('M1 预约管理与签到码页以 ADMIN 视角加载空间并支持翻页�
   await app._instance.setupState.load()
   assert.deepEqual(app._instance.setupState.rooms.map(r => r.id), [1, 2])
   assert.equal(calls.filter(([url]) => url === '/rooms').length, 2)
+})
+
+test('教室管理员刷新预约列表不访问 D-Space 全局空间接口', async t => {
+  const auth = useAuthStore()
+  auth.switchRole('CLASSROOM_ADMIN')
+  const calls = []
+  http.defaults.adapter = async config => {
+    calls.push(config.url)
+    return response({ items: [], total: 0 })
+  }
+  const page = (await load('modules/m1-seat/views/SeatAdminView.vue')).default
+  const renderer = createRenderer({ createComment: () => ({}), insert() {}, remove() {}, parentNode() {} })
+  const app = renderer.createApp({ ...page, render: () => null })
+  app.use(pinia)
+  app.provide(ssrContextKey, {})
+  app.mount({})
+  t.after(() => app.unmount())
+  const view = app._instance.setupState
+  await view.load()
+  assert.ok(!calls.includes('/rooms'))
+  assert.deepEqual(view.rooms.map(r => r.id), [...new Set(view.bookings.map(b => b.roomId))])
 })

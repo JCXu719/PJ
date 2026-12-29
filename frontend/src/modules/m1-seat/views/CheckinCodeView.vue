@@ -14,12 +14,13 @@
           <div class="checkin-code mt-20">
             <span v-for="(char, index) in code" :key="index">{{ char }}</span>
           </div>
+          <p v-if="errorText" role="alert" class="text-sm">{{ errorText }}，稍后自动重试。</p>
           <p class="countdown">距离本小时结束：<strong>{{ countdown }}</strong></p>
         </div>
       </SurfaceCard>
 
       <SurfaceCard title="选择教室" icon="building">
-        <el-select v-model="roomId" placeholder="选择教室" style="width: 100%" @change="refreshCode">
+        <el-select v-model="roomId" placeholder="选择教室" style="width: 100%">
           <el-option v-for="room in rooms" :key="room.id" :label="`${room.roomName}（${room.building} ${room.floor}F）`" :value="room.id" />
         </el-select>
 
@@ -35,14 +36,14 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import SurfaceCard from '@/components/SurfaceCard.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import { listRooms } from '@/api/d-space'
 import { collectPages } from '@/modules/d-space/model'
-import { monthDayLabel, weekdayLabel } from '@/utils/date'
+import { campusClock, weekday } from '../bookingHours'
 import { getCheckinCode, refreshCheckinCode } from '@/modules/m1-seat/service'
 
 const rooms = ref([])
@@ -50,51 +51,50 @@ const roomId = ref(null)
 const now = ref(new Date())
 const code = ref('------')
 let timer = null
-let codeTimer = null
+const errorText = ref('')
+let version = 0
 
 const room = computed(() => rooms.value.find((item) => item.id === roomId.value) || null)
-const displayDate = computed(() => `${monthDayLabel(now.value)} ${weekdayLabel(now.value)}`)
-const currentHour = computed(() => String(now.value.getHours()).padStart(2, '0'))
-const nextHour = computed(() => String((now.value.getHours() + 1) % 24).padStart(2, '0'))
-const countdown = computed(() => {
-  const minutes = 59 - now.value.getMinutes()
-  const seconds = 59 - now.value.getSeconds()
-  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
-})
-
-function syncCode() {
-  if (!roomId.value) return
-  code.value = getCheckinCode(roomId.value, now.value)
-}
+const clock = computed(() => campusClock(now.value))
+const day = computed(() => clock.value.dates[0])
+const displayDate = computed(() => day.value + ' 周' + '日一二三四五六日'[weekday(day.value)])
+const currentHour = computed(() => clock.value.time.slice(0, 2))
+const nextHour = computed(() => String((Number(currentHour.value) + 1) % 24).padStart(2, '0'))
+const countdown = computed(() => clock.value.time.slice(3).split(':')
+  .map(part => String(59 - Number(part)).padStart(2, '0')).join(':'))
 
 async function refreshCode() {
-  if (!roomId.value) return
+  const request = ++version
+  const id = roomId.value
+  const at = now.value
+  code.value = '------'
+  errorText.value = ''
+  if (!id) return
   try {
-    await refreshCheckinCode(roomId.value, now.value)
-  } catch {
-    // 占位接口未实现时不阻塞页面显示
+    await refreshCheckinCode(id, at)
+    if (request === version) code.value = getCheckinCode(id, at)
+  } catch (error) {
+    if (request === version) errorText.value = error.message || '签到码加载失败'
   }
-  syncCode()
 }
 
+watch([roomId, day, currentHour], refreshCode)
 onMounted(async () => {
+  timer = setInterval(() => {
+    now.value = new Date()
+    if (errorText.value && now.value.getSeconds() % 15 === 0) refreshCode()
+  }, 1000)
   try {
     rooms.value = await collectPages((page, size) => listRooms({ viewMode: 'ADMIN', status: 'NORMAL', page, size }))
     roomId.value = rooms.value[0]?.id || null
-    await refreshCode()
   } catch (error) {
     ElMessage.error(error.message || '教室数据加载失败')
   }
-  timer = setInterval(() => {
-    now.value = new Date()
-    syncCode()
-  }, 1000)
-  codeTimer = setInterval(refreshCode, 60000)
 })
 
 onBeforeUnmount(() => {
   clearInterval(timer)
-  clearInterval(codeTimer)
+  version++
 })
 </script>
 

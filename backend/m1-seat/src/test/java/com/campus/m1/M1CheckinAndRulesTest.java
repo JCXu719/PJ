@@ -100,9 +100,16 @@ class M1CheckinAndRulesTest {
         assertEquals("CHECKED_IN", ok.status());
         verify(store).markCheckedIn(eq(50L), eq(LocalDateTime.of(today, LocalTime.of(9, 5))));
 
-        // At 09:05, a reservation starting at 08:50 has reached +15 minutes -> expired
+        // M1-007: the exact deadline is inclusive, the next second is too late.
+        ReservationRow boundary = new ReservationRow(51L, "k2", 101L, 10L, 100L,
+                today.atTime(8, 50), today.atTime(10, 50), "PENDING_CHECKIN",
+                null, null, null, null, null, pending.createdAt());
+        when(store.findReservationById(51L, true)).thenReturn(boundary);
+        service.checkin(student, 51L, new CheckinRequest("004291"));
+        verify(store).markCheckedIn(51L, today.atTime(9, 5));
+
         ReservationRow expired = new ReservationRow(51L, "k2", 101L, 10L, 100L,
-                LocalDateTime.of(today, LocalTime.of(8, 50)), LocalDateTime.of(today, LocalTime.of(10, 50)),
+                LocalDateTime.of(today, LocalTime.of(8, 49, 59)), LocalDateTime.of(today, LocalTime.of(10, 50)),
                 "PENDING_CHECKIN", null, null, null, null, null, LocalDateTime.of(today, LocalTime.of(7, 0)));
         when(store.findReservationById(51L, true)).thenReturn(expired);
         ApiException exp = assertThrows(ApiException.class,
@@ -125,18 +132,80 @@ class M1CheckinAndRulesTest {
 
     @Test
     void correctViolationRevokesMonthlyRestrictionWhenBelowThree() {
+        String reason = "核".repeat(255);
         ViolationRow valid = new ViolationRow(8L, 50L, 101L, "NO_SHOW",
                 LocalDateTime.of(today, LocalTime.of(9, 15)), "VALID", null, null, null,
                 LocalDateTime.of(today, LocalTime.of(9, 15)));
         ViolationRow revoked = new ViolationRow(8L, 50L, 101L, "NO_SHOW",
-                valid.occurredAt(), "REVOKED", 1L, LocalDateTime.of(today, LocalTime.of(9, 5)), "设备故障误记", valid.createdAt());
+                valid.occurredAt(), "REVOKED", 1L, LocalDateTime.of(today, LocalTime.of(9, 5)), reason, valid.createdAt());
         when(store.findViolationById(8L, true)).thenReturn(valid);
         when(store.findViolationById(8L, false)).thenReturn(revoked);
         when(store.countMonthlyValidViolations(eq(101L), any(), any())).thenReturn(2);
 
-        ViolationDTO dto = service.correctViolation(superAdmin, 8L, new CorrectViolationRequest("设备故障误记"));
+        ViolationDTO dto = service.correctViolation(superAdmin, 8L, new CorrectViolationRequest(reason));
         assertEquals("REVOKED", dto.status());
-        verify(store).revokeMonthlyRestriction(eq(101L), eq(LocalDate.of(2026, 12, 1)), eq(1L), any(), contains("设备故障误记"));
+        verify(store).revokeMonthlyRestriction(eq(101L), eq(LocalDate.of(2026, 12, 1)), eq(1L), any(), eq(reason));
+    }
+
+    @Test
+    void roomScopeRestrictsBothViolationRowsAndCount() {
+        var admin = user(104, "room", "CLASSROOM_ADMIN", "ROOM", 10L);
+        service.listViolations(admin, ViewMode.ADMIN, 101L, "VALID", 2, 10);
+        verify(store).queryViolations(101L, "VALID", java.util.Set.of(10L), 2, 10);
+        verify(store).countViolations(101L, "VALID", java.util.Set.of(10L));
+    }
+
+    @Test
+    void departmentExpansionAlsoAppliesToStats() {
+        var admin = user(203, "dept", "CLASSROOM_ADMIN", "DEPARTMENT", 1L);
+        var ids = java.util.Set.of(10L, 11L);
+        when(roomService.getInternalRoomIdsForDepartments(java.util.Set.of(1L))).thenReturn(ids);
+        service.listViolations(admin, ViewMode.ADMIN, null, null, 1, 20);
+        verify(store).countViolations(null, null, ids);
+        service.getStats(admin, today, today, null);
+        verify(store).aggregateRoomStats(any(), any(), eq(ids), isNull());
+    }
+
+    @Test
+    void studentScopeUsesAuthenticatedUserAndCannotSwitchToAdmin() {
+        service.listViolations(student, ViewMode.SELF, 999L, null, 1, 10);
+        verify(store).queryViolations(101L, null, null, 1, 10);
+        assertThrows(ApiException.class, () -> service.listViolations(student, ViewMode.ADMIN, null, null, 1, 10));
+    }
+
+    @Test
+    void statsRejectsRoomsOutsideScopeBeforeQuery() {
+        var admin = user(104, "room", "CLASSROOM_ADMIN", "ROOM", 10L);
+        assertThrows(ApiException.class, () -> service.getStats(admin, today, today, 11L));
+        verifyNoInteractions(store);
+    }
+
+    @Test
+    void correctionRequiresSuperAdminAndNonBlankReason() {
+        var request = new CorrectViolationRequest("核实签到故障");
+        for (var actor : List.of(student, user(104, "room", "CLASSROOM_ADMIN", "ROOM", 10L),
+                user(105, "ops", "OPERATION_ADMIN", "GLOBAL", null))) {
+            assertThrows(ApiException.class, () -> service.correctViolation(actor, 8L, request));
+        }
+        assertThrows(ApiException.class, () -> service.correctViolation(superAdmin, 8L,
+                new CorrectViolationRequest("   ")));
+        verifyNoInteractions(store);
+    }
+
+    @Test
+    void correctionKeepsRestrictionWhenThreeRemainAndRejectsRepeat() {
+        var time = today.atTime(9, 15);
+        var request = new CorrectViolationRequest("核实签到故障");
+        var valid = new ViolationRow(8L, 50L, 101L, "NO_SHOW", time, "VALID", null, null, null, time);
+        var revoked = new ViolationRow(8L, 50L, 101L, "NO_SHOW", time, "REVOKED", 1L, time, request.reason(), time);
+        when(store.findViolationById(8L, true)).thenReturn(valid, revoked);
+        when(store.findViolationById(8L, false)).thenReturn(revoked);
+        when(store.countMonthlyValidViolations(eq(101L), any(), any())).thenReturn(3);
+        service.correctViolation(superAdmin, 8L, request);
+        var ex = assertThrows(ApiException.class, () -> service.correctViolation(superAdmin, 8L, request));
+        assertEquals("VIOLATION_ALREADY_REVOKED", ex.getCode());
+        verify(store, times(1)).revokeViolation(eq(8L), eq(1L), any(), eq(request.reason()));
+        verify(store, never()).revokeMonthlyRestriction(anyLong(), any(), anyLong(), any(), any());
     }
 
     private static CurrentUser user(long id, String username, String roleCode, String scopeType, Long refId) {

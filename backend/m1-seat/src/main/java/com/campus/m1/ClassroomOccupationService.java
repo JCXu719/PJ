@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -45,12 +46,13 @@ public class ClassroomOccupationService {
         this.clock = clock;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public OccupationResult occupyRoom(
             String applicationId, long roomId, LocalDateTime startTime, LocalDateTime endTime, long operatorId) {
         if (applicationId == null || applicationId.isBlank() || startTime == null || endTime == null || !endTime.isAfter(startTime)) {
             throw ApiException.badRequest("INVALID_ARGUMENT", "整教室占用参数不完整或时段不合法");
         }
+        roomService.lockForReservation(roomId);
         LocalDateTime now = LocalDateTime.now(clock).withNano(0);
         List<ConstraintRow> existingConstraints = store.findActiveConstraintsInRange(startTime, endTime, roomId);
         for (ConstraintRow constraint : existingConstraints) {
@@ -116,20 +118,8 @@ public class ClassroomOccupationService {
         String content = String.format("整教室占用取消通知：因 %s 审批通过整教室活动（%s），您在 %s %s-%s 的座位预约已自动取消，不计入主动取消或违约次数。",
                 roomName, applicationId, row.startTime().toLocalDate(),
                 row.startTime().format(HHMM_FMT), row.endTime().format(HHMM_FMT));
-        try {
-            if (notifyService.isPresent()) {
-                notifyService.get().submit(new NotifyContracts.Notification(
-                        "m1-m2-cancel:" + applicationId + ":" + row.id(),
-                        NotifyContracts.Source.M1, NotifyContracts.Business.RESERVATION,
-                        Long.toString(row.id()), row.roomId(), room == null ? null : room.departmentId(),
-                        List.of(row.studentId()), "RESERVATION_CANCELLED", content));
-            }
-            store.tryInsertNotificationRecord(row.id(), row.studentId(), "RESERVATION_CANCELLED", content, now, now, "SENT", null);
-        } catch (RuntimeException ex) {
-            String msg = ex.getMessage() == null || ex.getMessage().isBlank() ? "通知发送失败" : ex.getMessage();
-            store.tryInsertNotificationRecord(row.id(), row.studentId(), "RESERVATION_CANCELLED", content, now, null, "FAILED",
-                    msg.length() > 250 ? msg.substring(0, 250) : msg);
-        }
+        M1Notifications.enqueue(store, notifyService, row.id(), row.studentId(), row.roomId(),
+                room == null ? null : room.departmentId(), "RESERVATION_CANCELLED", content, now);
     }
 
     private RoomDetailDTO safeRoom(long roomId) {

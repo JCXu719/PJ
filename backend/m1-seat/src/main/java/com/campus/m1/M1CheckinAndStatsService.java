@@ -101,7 +101,7 @@ public class M1CheckinAndStatsService {
         if (now.isBefore(openAt)) {
             throw ApiException.conflict("CHECKIN_TOO_EARLY", "尚未到达签到时间（允许提前 15 分钟签到）");
         }
-        if (!now.isBefore(closeAt)) {
+        if (now.isAfter(closeAt)) {
             throw ApiException.conflict("CHECKIN_EXPIRED", "已超过预约开始后 15 分钟，无法签到");
         }
         LocalDateTime hourSlot = now.truncatedTo(ChronoUnit.HOURS);
@@ -146,15 +146,9 @@ public class M1CheckinAndStatsService {
         }
         var scope = M1Access.requireAdminScope(user);
         Set<Long> allowedRooms = null;
-        if (!scope.global()) {
-            allowedRooms = scope.roomIds();
-            if (roomId != null) {
-                RoomDetailDTO room = safeRoom(roomId);
-                if (room == null || !scope.allowsRoom(roomId, room.departmentId())) {
-                    throw ApiException.forbidden();
-                }
-                allowedRooms = Set.of(roomId);
-            }
+        allowedRooms = scope.allowedRoomIds(roomService);
+        if (roomId != null && allowedRooms != null && !allowedRooms.contains(roomId)) {
+            throw ApiException.forbidden();
         }
         List<RoomStatRow> rows = store.aggregateRoomStats(
                 dateFrom.atStartOfDay(), dateTo.plusDays(1).atStartOfDay(), allowedRooms, roomId);
@@ -171,11 +165,10 @@ public class M1CheckinAndStatsService {
     public PageResponse<ViolationDTO> listViolations(
             CurrentUser user, ViewMode viewMode, Long studentId, String status, int page, int size) {
         Long filterStudent = viewMode == ViewMode.ADMIN ? studentId : user.id();
-        if (viewMode == ViewMode.ADMIN) {
-            M1Access.requireAdminScope(user);
-        }
-        List<ViolationRow> rows = store.queryViolations(filterStudent, status, page, size);
-        long total = store.countViolations(filterStudent, status);
+        Set<Long> allowedRooms = viewMode == ViewMode.ADMIN
+                ? M1Access.requireAdminScope(user).allowedRoomIds(roomService) : null;
+        List<ViolationRow> rows = store.queryViolations(filterStudent, status, allowedRooms, page, size);
+        long total = store.countViolations(filterStudent, status, allowedRooms);
         Map<Long, String> names = new HashMap<>();
         List<ViolationDTO> items = rows.stream().map(v -> toViolationDto(v, names)).toList();
         return new PageResponse<>(items, page, size, total);
@@ -203,7 +196,7 @@ public class M1CheckinAndStatsService {
         int remaining = store.countMonthlyValidViolations(
                 row.studentId(), monthStart.atStartOfDay(), monthStart.plusMonths(1).atStartOfDay());
         if (remaining < 3) {
-            store.revokeMonthlyRestriction(row.studentId(), monthStart, user.id(), now, "违约误记更正：" + reason);
+            store.revokeMonthlyRestriction(row.studentId(), monthStart, user.id(), now, reason);
         }
 
         if (notifyService.isPresent()) {

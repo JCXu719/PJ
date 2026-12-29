@@ -8,6 +8,7 @@ import static org.mockito.Mockito.*;
 import com.campus.common.exception.ApiException;
 import com.campus.d.space.domain.ResourceStatus;
 import com.campus.d.space.service.RoomService;
+import com.campus.d.space.service.SeatService;
 import com.campus.d.space.service.SpaceReservationPort;
 import java.time.Clock;
 import java.time.Instant;
@@ -17,6 +18,7 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class M1IntegrationAndJobsTest {
 
@@ -27,7 +29,8 @@ class M1IntegrationAndJobsTest {
     void scheduledJobCancelsTimedOutPendingAndTriggers7DayRestrictionOnThirdMonthlyViolation() {
         M1Store store = mock(M1Store.class);
         RoomService roomService = mock(RoomService.class);
-        M1ScheduledJobs jobs = new M1ScheduledJobs(store, roomService, Optional.empty(), fixedClock);
+        M1ScheduledJobs jobs = new M1ScheduledJobs(store, roomService, Optional.empty(),
+                mock(SeatService.class), mock(TransactionTemplate.class), fixedClock);
 
         ReservationRow timedOut = new ReservationRow(30L, "k", 101L, 10L, 100L,
                 LocalDateTime.of(today, LocalTime.of(9, 0)), LocalDateTime.of(today, LocalTime.of(11, 0)),
