@@ -31,7 +31,7 @@ public class ApplicationEvents implements NotificationRelevance {
     private List<Snapshot> snapshot(long id) {
         return db.query("""
                 SELECT a.applicant_id,a.room_id,a.department_id,a.status,t.id,t.approver_role_id,
-                       t.scope_ref_id,a.deadline_at > NOW()
+                       t.scope_ref_id,a.deadline_at > TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())
                 FROM m2_classroom_application a LEFT JOIN m2_approval_task t
                   ON t.application_id=a.id AND t.step_no=a.current_step_no AND t.status='待处理'
                 WHERE a.id=?
@@ -65,7 +65,7 @@ public class ApplicationEvents implements NotificationRelevance {
         try {
             db.update("""
                     INSERT INTO m2_event_outbox(event_id,application_id,event_type,target_service,payload,
-                      next_retry_at,created_at,updated_at) VALUES(?,?,?,?,?,NOW(),NOW(),NOW())
+                      next_retry_at,created_at,updated_at) VALUES(?,?,?,?,?,TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()))
                     """, key, id, event, target, json.writeValueAsString(payload));
         } catch (JsonProcessingException ex) {
             throw new IllegalStateException("无法保存申请事件", ex);

@@ -142,7 +142,7 @@ public class ClassroomSubmission {
                 INSERT INTO m2_classroom_application(application_no,applicant_id,department_id,room_id,organization_name,
                   purpose,participant_count,start_at,end_at,current_step_no,rule_id,rule_version,deadline_at,
                   request_id,request_hash,created_at,updated_at)
-                SELECT ?,?,?,?,?,?,?,?,?,1,?,?,LEAST(TIMESTAMPADD(MINUTE,?,NOW()),?),?,?,NOW(),NOW() WHERE ?>NOW()
+                SELECT ?,?,?,?,?,?,?,?,?,1,?,?,LEAST(TIMESTAMPADD(MINUTE,?,TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())),?),?,?,TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()) WHERE ?>TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())
                 """, number,owner,department,room,input.organizationName(),input.purpose(),input.participantCount(),
                 slot.start(),slot.end(),rule.id(),rule.version(),rule.minutes(),slot.start(),input.requestId(),
                 hash,slot.start()) != 1) throw ApiException.validation("startAt","开始时间已过");
@@ -151,13 +151,13 @@ public class ClassroomSubmission {
             db.update("""
                     INSERT INTO m2_approval_task(application_id,step_no,step_name,approver_role_id,scope_type,
                       scope_ref_id,status,activated_at,created_at,updated_at)
-                    VALUES(?,?,?,?,?,?,?,IF(?,NOW(),NULL),NOW(),NOW())
+                    VALUES(?,?,?,?,?,?,?,IF(?,TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),NULL),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()))
                     """, id,step.no(),step.name(),step.role(),step.scope(),step.role()==3 ? department : room,
                     step.no()==1 ? "待处理" : "未开始",step.no()==1);
         }
         db.update("""
                 INSERT INTO m2_application_log(application_id,operator_id,operator_type,action,to_status,request_id,created_at)
-                VALUES(?,?,'用户','提交申请','待审批',?,NOW())
+                VALUES(?,?,'用户','提交申请','待审批',?,TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()))
                 """,id,owner,input.requestId());
         events.recordChange(id,"申请提交",owner,null);
         return id;

@@ -30,7 +30,7 @@ public class ApplicationExpiry {
         while (true) {
             List<Candidate> batch = db.query("""
                     SELECT id,version,status,resource_status FROM m2_classroom_application
-                    WHERE id>? AND status IN ('待审批','资源确认中') AND deadline_at<=NOW()
+                    WHERE id>? AND status IN ('待审批','资源确认中') AND deadline_at<=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())
                     ORDER BY id LIMIT 100
                     """, (r, i) -> new Candidate(r.getLong(1), r.getInt(2), r.getString(3),
                     "资源确认中".equals(r.getString(3)) || !"未占用".equals(r.getString(4))), cursor);
@@ -50,23 +50,23 @@ public class ApplicationExpiry {
         // Recheck version, deadline and status atomically after the scan.
         int claimed = db.update("""
                 UPDATE m2_classroom_application SET status='超时撤销', current_step_no=NULL,
-                  closed_at=NOW(),close_reason='审批超时',version=version+1,updated_at=NOW(),
+                  closed_at=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),close_reason='审批超时',version=version+1,updated_at=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),
                   resource_revision=resource_revision+?,resource_status=IF(?,'释放处理中',resource_status)
-                WHERE id=? AND version=? AND status=? AND deadline_at<=NOW()
+                WHERE id=? AND version=? AND status=? AND deadline_at<=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())
                 """, row.release() ? 1 : 0, row.release(), row.id(), row.version(), row.status());
         if (claimed == 0) return;
 
         db.update("""
-                UPDATE m2_approval_task SET status='已关闭',version=version+1,updated_at=NOW()
+                UPDATE m2_approval_task SET status='已关闭',version=version+1,updated_at=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())
                 WHERE application_id=? AND status IN ('待处理','未开始')
                 """, row.id());
         db.update("""
                 INSERT INTO m2_application_log(application_id,operator_type,action,from_status,to_status,detail,created_at)
-                VALUES(?,'系统','超时撤销',?,'超时撤销','审批截止时间已到',NOW())
+                VALUES(?,'系统','超时撤销',?,'超时撤销','审批截止时间已到',TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()))
                 """, row.id(), row.status());
         if (row.release()) {
             db.update("""
-                    UPDATE m2_resource_sync SET status='已过时',updated_at=NOW()
+                    UPDATE m2_resource_sync SET status='已过时',updated_at=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())
                     WHERE application_id=? AND desired_state='占用' AND status IN ('待执行','执行失败')
                     """, row.id());
             db.update("""
@@ -74,7 +74,7 @@ public class ApplicationExpiry {
                       payload,next_retry_at,created_at,updated_at)
                     SELECT id,resource_revision,'释放',CONCAT('M2-release-',id,'-',resource_revision),
                       JSON_OBJECT('applicationId',CAST(id AS CHAR),'roomId',CAST(room_id AS CHAR),
-                        'resourceRevision',resource_revision),NOW(),NOW(),NOW()
+                        'resourceRevision',resource_revision),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())
                     FROM m2_classroom_application WHERE id=?
                     """, row.id());
         }

@@ -24,8 +24,8 @@ public class EventDelivery {
     }
 
     private static final String DUE = """
-            ((status IN ('待投递','投递失败') AND next_retry_at<=NOW())
-             OR (status='投递中' AND lease_until<=NOW()))
+            ((status IN ('待投递','投递失败') AND next_retry_at<=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()))
+             OR (status='投递中' AND lease_until<=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())))
             """;
 
     @Scheduled(fixedDelayString = "${m2.delivery.delay:15000}")
@@ -40,8 +40,8 @@ public class EventDelivery {
     private void send(Event event) {
         int attempt = event.retries() + 1;
         if (db.update("""
-                UPDATE m2_event_outbox SET status='投递中',lease_until=DATE_ADD(NOW(),INTERVAL 2 MINUTE),
-                retry_count=retry_count+1,updated_at=NOW() WHERE id=? AND retry_count=? AND
+                UPDATE m2_event_outbox SET status='投递中',lease_until=DATE_ADD(TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),INTERVAL 2 MINUTE),
+                retry_count=retry_count+1,updated_at=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()) WHERE id=? AND retry_count=? AND
                 """ + DUE, event.id(), event.retries()) != 1) return;
         String failure = null;
         Integer delay = null;
@@ -62,7 +62,7 @@ public class EventDelivery {
         }
         db.update("""
                 UPDATE m2_event_outbox SET status=?,last_error=?,lease_until=NULL,
-                  next_retry_at=TIMESTAMPADD(SECOND,?,NOW()),updated_at=NOW()
+                  next_retry_at=TIMESTAMPADD(SECOND,?,TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())),updated_at=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())
                 WHERE id=? AND status='投递中' AND retry_count=?
                 """, failure == null ? "已接收" : "投递失败", failure, delay, event.id(), attempt);
     }

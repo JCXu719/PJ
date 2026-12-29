@@ -22,19 +22,19 @@ class M2ExpiryTest {
     void setup() {
         db.update("""
                 INSERT INTO m2_approval_rule(id,rule_code,rule_name,approval_timeout_minutes,created_at,updated_at)
-                VALUES(901,'event-test','测试',60,NOW(),NOW())
+                VALUES(901,'event-test','测试',60,TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()))
                 """);
         db.update("""
                 INSERT INTO m2_classroom_application(id,application_no,applicant_id,department_id,room_id,
                   organization_name,purpose,participant_count,start_at,end_at,current_step_no,rule_id,rule_version,
                   deadline_at,request_id,request_hash,created_at,updated_at)
-                VALUES(901,'A901',102,7,9,'测试','会议',5,NOW()+INTERVAL 2 DAY,NOW()+INTERVAL 3 DAY,1,901,1,
-                  NOW()+INTERVAL 1 DAY,'req901','test',NOW(),NOW())
+                VALUES(901,'A901',102,7,9,'测试','会议',5,TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())+INTERVAL 2 DAY,TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())+INTERVAL 3 DAY,1,901,1,
+                  TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())+INTERVAL 1 DAY,'req901','test',TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()))
                 """);
         db.update("""
                 INSERT INTO m2_approval_task(application_id,step_no,step_name,approver_role_id,scope_type,
                   scope_ref_id,status,activated_at,created_at,updated_at)
-                VALUES(901,1,'院系',3,'院系',7,'待处理',NOW(),NOW(),NOW())
+                VALUES(901,1,'院系',3,'院系',7,'待处理',TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()))
                 """);
     }
 
@@ -42,7 +42,7 @@ class M2ExpiryTest {
     void expiresOnceAtBoundaryAndClosesTasks() {
         expiry.scan();
         assertEquals("待审批", state());
-        db.update("UPDATE m2_classroom_application SET deadline_at=NOW() WHERE id=901");
+        db.update("UPDATE m2_classroom_application SET deadline_at=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()) WHERE id=901");
         expiry.scan();
         expiry.scan();
         assertEquals("超时撤销", state());
@@ -59,7 +59,7 @@ class M2ExpiryTest {
     void queuesReleaseOnlyOnceWhenConfirmationMayHaveSucceeded() {
         db.update("""
                 UPDATE m2_classroom_application SET status='资源确认中',current_step_no=NULL,
-                  resource_revision=1,resource_status='占用处理中',deadline_at=NOW() WHERE id=901
+                  resource_revision=1,resource_status='占用处理中',deadline_at=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()) WHERE id=901
                 """);
         expiry.scan();
         expiry.scan();

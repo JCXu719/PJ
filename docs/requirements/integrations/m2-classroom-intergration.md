@@ -75,7 +75,7 @@
 ```text
 1. M2 提交空间 ID 和预约时段，向 M1 查询可用性，供用户选择参考。
 2. 最后一级审批通过后，M2 将申请置为“资源确认中”，保存资源同步任务。
-3. M2 通过网络接口提交来源模块、申请 ID、空间 ID、预约时段、目标状态、业务版本和幂等键。
+3. M2 消费本地资源任务，核对版本和目标后通过同一应用内的 Java 服务执行操作。
 4. M1 在统一并发控制下检查个人预约、其他整室预约、维修限制及开放规则。
 5. 无冲突时，M1 建立整室时段占用，记录来源为 M2 并关联申请 ID；M2 收到确认后将申请更新为“已批准”。
 6. 存在明确冲突时，M1 拒绝占用，M2 记录冲突并通知申请人；网络异常时，M2 查询处理结果或按原幂等键重试。
@@ -172,3 +172,19 @@ TEACHER 仅查本人申请，DEPARTMENT_APPROVER 按申请院系、CLASSROOM_ADM
 ## M2-011 审批规则配置
 
 D-RBAC 提供院系及审批人授权，D-Space 提供教室快照。D 审计缺少审批规则业务类型，APPLICATION 必填教室 ID。经确认，规则变更暂存本地发件箱，不伪造教室或申请，也不调用 D。待双方确认契约后按原 event_id 补投并核对接收结果。
+
+## M2-008
+
+超时事务通过 M2-012 保存申请人通知与系统审计。确认中的申请生成本地释放任务，M1 契约落地后由 M2-010 处理。未获确认前不标记已释放。
+
+## M2-012
+
+M2 使用 D-RBAC AccountDirectory 读取授权，以 NotifyService.submit 和 append 投递申请通知及审计。事件 ID 即 requestKey。公共层异常退避重试，间隔最长一小时。重发前重新核对任务、状态和接收人。
+
+## M2-002、003、009、010 与 M1 #31
+
+- D-Space 新增内部 ClassroomDirectory，使用服务端确定的院系过滤，原有面向学生的公开列表权限保持不变。
+- M1ReservationService.listOccupiedSeats(date,start,end,roomId) 接收北京时间整点。items 内的任何冲突座位和 blockedRoomIds 中的整室限制均阻止占用。
+- 申请 ID 作为十进制字符串传递。M2 先锁教室再复查，调用 ClassroomOccupationService.occupyRoom(applicationId,roomId,startTime,endTime,operatorId)，操作人取末级审批人。要求返回同一申请和教室、ACTIVE 且 cancelledPendingCount 为零，否则回滚。禁止覆盖个人预约。
+- releaseRoom(applicationId,roomId,operatorId,reason) 仅释放当前申请，要求返回 RELEASED。无人工操作人的超时清理以 0 表示系统来源，M2 自身审计记系统操作。该参数约定需 M1 评审。
+- 这些方法不接收资源版本，M2 在本地锁和同一事务下防止旧目标生效。不得直接改为跨网络调用。

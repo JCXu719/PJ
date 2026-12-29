@@ -90,8 +90,8 @@ public class ApplicationActions {
         if (db.update("""
                 UPDATE m2_classroom_application SET status=?, current_step_no=?,version=version+1,
                   resource_status=IF(?,'占用处理中',resource_status),resource_revision=resource_revision+?,
-                  updated_at=NOW()
-                WHERE id=? AND version=? AND status='待审批' AND deadline_at>NOW() AND resource_status='未占用'
+                  updated_at=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())
+                WHERE id=? AND version=? AND status='待审批' AND deadline_at>TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()) AND resource_status='未占用'
                 """, after, last ? null : app.step()+1, last, last ? 1 : 0, id, app.version()) != 1) throw changed();
         finishTask(task, user, "已通过", input.opinion());
         if (last) {
@@ -100,11 +100,11 @@ public class ApplicationActions {
                         payload,next_retry_at,created_at,updated_at)
                     SELECT id,resource_revision,'占用',CONCAT('M2-occupy-',id,'-',resource_revision),
                         JSON_OBJECT('applicationId',CAST(id AS CHAR),'roomId',CAST(room_id AS CHAR),
-                          'startAt',start_at,'endAt',end_at,'resourceRevision',resource_revision),NOW(),NOW(),NOW()
+                          'startAt',start_at,'endAt',end_at,'resourceRevision',resource_revision),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())
                     FROM m2_classroom_application WHERE id=?
                     """, id);
         } else if (db.update("""
-                UPDATE m2_approval_task SET status='待处理',activated_at=NOW(),version=version+1,updated_at=NOW()
+                UPDATE m2_approval_task SET status='待处理',activated_at=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),version=version+1,updated_at=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())
                 WHERE application_id=? AND step_no=? AND status='未开始'
                 """, id, app.step()+1) != 1) throw changed();
         record(app, task.id(), user.id(), "审批通过", after, input.opinion());
@@ -112,15 +112,15 @@ public class ApplicationActions {
 
     private void finishTask(Task task, CurrentUser user, String status, String opinion) {
         if (db.update("""
-                UPDATE m2_approval_task SET status=?,operator_id=?,opinion=?,acted_at=NOW(),
-                  version=version+1,updated_at=NOW() WHERE id=? AND status='待处理'
+                UPDATE m2_approval_task SET status=?,operator_id=?,opinion=?,acted_at=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),
+                  version=version+1,updated_at=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()) WHERE id=? AND status='待处理'
                 """, status, user.id(), opinion, task.id()) != 1) throw changed();
     }
 
     private void record(Application app, Long task, long operator, String action, String after, String detail) {
         db.update("""
                 INSERT INTO m2_application_log(application_id,task_id,operator_id,operator_type,action,
-                  from_status,to_status,detail,created_at) VALUES(?,?,?,'用户',?,?,?,?,NOW())
+                  from_status,to_status,detail,created_at) VALUES(?,?,?,'用户',?,?,?,?,TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()))
                 """, app.id(), task, operator, action, app.status(), after, detail);
         events.recordChange(app.id(), action, operator, app.status());
     }
@@ -133,10 +133,10 @@ public class ApplicationActions {
         String reason = input.opinion().strip();
         boolean release = needsRelease(app);
         if (db.update("""
-                UPDATE m2_classroom_application SET status='已驳回',current_step_no=NULL,closed_at=NOW(),
-                  close_reason=?,version=version+1,updated_at=NOW(),resource_revision=resource_revision+?,
+                UPDATE m2_classroom_application SET status='已驳回',current_step_no=NULL,closed_at=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),
+                  close_reason=?,version=version+1,updated_at=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),resource_revision=resource_revision+?,
                   resource_status=IF(?,'释放处理中',resource_status)
-                WHERE id=? AND status='待审批' AND version=? AND deadline_at>NOW()
+                WHERE id=? AND status='待审批' AND version=? AND deadline_at>TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())
                 """, reason, release ? 1 : 0, release, id, app.version()) != 1) throw changed();
         finishTask(task, user, "已驳回", reason);
         closeOutstanding(id, release);
@@ -150,12 +150,12 @@ public class ApplicationActions {
 
     private void closeOutstanding(long id, boolean release) {
         db.update("""
-                UPDATE m2_approval_task SET status='已关闭',version=version+1,updated_at=NOW()
+                UPDATE m2_approval_task SET status='已关闭',version=version+1,updated_at=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())
                 WHERE application_id=? AND status IN ('待处理','未开始')
                 """, id);
         if (!release) return;
         db.update("""
-                UPDATE m2_resource_sync SET status='已过时',updated_at=NOW()
+                UPDATE m2_resource_sync SET status='已过时',updated_at=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())
                 WHERE application_id=? AND desired_state='占用' AND status IN ('待执行','执行失败')
                 """, id);
         db.update("""
@@ -163,7 +163,7 @@ public class ApplicationActions {
                   payload,next_retry_at,created_at,updated_at)
                 SELECT id,resource_revision,'释放',CONCAT('M2-release-',id,'-',resource_revision),
                   JSON_OBJECT('applicationId',CAST(id AS CHAR),'roomId',CAST(room_id AS CHAR),
-                    'resourceRevision',resource_revision),NOW(),NOW(),NOW()
+                    'resourceRevision',resource_revision),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())
                 FROM m2_classroom_application WHERE id=?
                 """, id);
     }
@@ -182,10 +182,10 @@ public class ApplicationActions {
         String reason = input.reason().strip();
         boolean release = needsRelease(app);
         if (db.update("""
-                UPDATE m2_classroom_application SET status='已撤销',current_step_no=NULL,closed_at=NOW(),
-                  close_reason=?,version=version+1,updated_at=NOW(),resource_revision=resource_revision+?,
+                UPDATE m2_classroom_application SET status='已撤销',current_step_no=NULL,closed_at=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),
+                  close_reason=?,version=version+1,updated_at=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),resource_revision=resource_revision+?,
                   resource_status=IF(?,'释放处理中',resource_status)
-                WHERE id=? AND applicant_id=? AND version=? AND start_at>NOW()
+                WHERE id=? AND applicant_id=? AND version=? AND start_at>TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())
                   AND status IN ('待审批','资源确认中','已批准')
                 """, reason, release ? 1 : 0, release, id, user.id(), input.version()) != 1) throw changed();
         closeOutstanding(id, release);

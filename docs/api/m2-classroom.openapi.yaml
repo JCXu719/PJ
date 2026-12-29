@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: M2 整教室预约与审批
   version: 0.1.0-draft
-  description: M2-001、M2-003、M2-004 评审稿。时间采用带偏移的 RFC 3339，按北京时间解释预约业务。ID 以十进制字符串传输。身份、院系、角色和授权范围由服务端根据 D-RBAC 当前认证结果确定。
+  description: M2 教室查询、申请、审批、撤销与规则配置。预约起止须为北京时间同日整点。时间采用带偏移的 RFC 3339，按北京时间解释预约业务。ID 以十进制字符串传输。身份、院系、角色和授权范围由服务端根据 D-RBAC 当前认证结果确定。
 servers:
   - url: http://localhost:8080
     description: 本地联调

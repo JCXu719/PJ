@@ -161,7 +161,7 @@ public class ApprovalRules {
             try {
                 db.update("""
                         INSERT INTO m2_approval_rule(rule_code,rule_name,department_id,room_id,
-                          approval_timeout_minutes,created_at,updated_at) VALUES(?,?,?,?,?,NOW(),NOW())
+                          approval_timeout_minutes,created_at,updated_at) VALUES(?,?,?,?,?,TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()))
                         """, code, input.name().strip(), department, room, input.timeoutMinutes());
             } catch (DuplicateKeyException duplicate) {
                 throw ApiException.conflict("M2_RULE_CODE_EXISTS", "规则编码已存在");
@@ -172,7 +172,7 @@ public class ApprovalRules {
             if (before.enabled()) checkApprovers(input.steps(), department, room);
             db.update("""
                     UPDATE m2_approval_rule SET rule_name=?,department_id=?,room_id=?,approval_timeout_minutes=?,
-                      version=version+1,updated_at=NOW() WHERE id=?
+                      version=version+1,updated_at=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()) WHERE id=?
                     """, input.name().strip(), department, room, input.timeoutMinutes(), ruleId);
             db.update("DELETE FROM m2_approval_rule_step WHERE rule_id=?", ruleId);
         }
@@ -180,7 +180,7 @@ public class ApprovalRules {
         for (Step step : input.steps()) {
             db.update("""
                     INSERT INTO m2_approval_rule_step(rule_id,step_no,step_name,approver_role_id,
-                      scope_type,created_at,updated_at) VALUES(?,?,?,?,?,NOW(),NOW())
+                      scope_type,created_at,updated_at) VALUES(?,?,?,?,?,TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()))
                     """, ruleId, ++number, step.name().strip(), step.role().id, step.role().scope);
         }
         return audit(user.id(), before == null ? "新建" : "编辑", before, read(ruleId));
@@ -199,7 +199,7 @@ public class ApprovalRules {
             checkApprovers(before.steps(), department, room);
         }
         String status = change.enabled() ? "启用" : "停用";
-        db.update("UPDATE m2_approval_rule SET status=?,version=version+1,updated_at=NOW() WHERE id=?", status, ruleId);
+        db.update("UPDATE m2_approval_rule SET status=?,version=version+1,updated_at=TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()) WHERE id=?", status, ruleId);
         return audit(user.id(), status, before, read(ruleId));
     }
 
@@ -208,7 +208,7 @@ public class ApprovalRules {
         try {
             db.update("""
                     INSERT INTO m2_event_outbox(event_id,event_type,target_service,payload,status,last_error,created_at,updated_at)
-                    VALUES(?,'审批规则修改','审计服务',?,'投递失败','待适配：D 尚无审批规则审计类型',NOW(),NOW())
+                    VALUES(?,'审批规则修改','审计服务',?,'投递失败','待适配：D 尚无审批规则审计类型',TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()))
                     """, UUID.randomUUID().toString(), json.writeValueAsString(new Change(operator, action, before, after)));
             return after;
         } catch (JsonProcessingException invalid) {

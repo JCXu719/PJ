@@ -40,11 +40,11 @@ class M2SubmissionTest {
                 """, day);
         db.update("""
                 INSERT INTO m2_approval_rule(id,rule_code,rule_name,approval_timeout_minutes,status,created_at,updated_at)
-                VALUES(8801,'M2TEST','联调规则',60,'启用',NOW(),NOW())
+                VALUES(8801,'M2TEST','联调规则',60,'启用',TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()))
                 """);
         db.update("""
                 INSERT INTO m2_approval_rule_step(rule_id,step_no,step_name,approver_role_id,scope_type,created_at,updated_at)
-                VALUES(8801,1,'院系审批',3,'院系',NOW(),NOW()),(8801,2,'教室审批',4,'教室',NOW(),NOW())
+                VALUES(8801,1,'院系审批',3,'院系',TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP())),(8801,2,'教室审批',4,'教室',TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()))
                 """);
     }
 
