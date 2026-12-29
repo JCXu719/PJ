@@ -5,7 +5,8 @@ import com.campus.common.exception.ApiException;
 import com.campus.d.rbac.security.CurrentUser;
 import com.campus.d.space.domain.*;
 import com.campus.d.space.dto.*;
-import com.campus.d.space.mapper.RoomQuery;
+import com.campus.d.space.service.ClassroomDirectory;
+import com.campus.d.rbac.service.AuthService;
 import com.campus.d.space.service.RoomService;
 import com.campus.m1.M1ReservationService;
 import java.time.*;
@@ -19,7 +20,12 @@ public class ClassroomAvailability {
     private final RoomService rooms;
     private final M1ReservationService seats;
 
-    public ClassroomAvailability(RoomService rooms, M1ReservationService seats) {
+    private final ClassroomDirectory directory;
+    private final AuthService auth;
+
+    public ClassroomAvailability(RoomService rooms, M1ReservationService seats, ClassroomDirectory directory, AuthService auth) {
+        this.directory = directory;
+        this.auth = auth;
         this.rooms = rooms;
         this.seats = seats;
     }
@@ -65,29 +71,32 @@ public class ClassroomAvailability {
         return ids;
     }
 
-    private boolean usable(long id, Slot slot, int count, Set<Long> blocked) {
+    private boolean usable(long id, long department, Slot slot, int count, Set<Long> blocked) {
         if (blocked.contains(id)) return false;
         var room = rooms.getInternalRoomSnapshot(id);
-        return room.roomType() == RoomType.CLASSROOM && room.status() == ResourceStatus.NORMAL
+        return (room.departmentId() == null || room.departmentId() == department)
+                && room.roomType() == RoomType.CLASSROOM && room.status() == ResourceStatus.NORMAL
                 && room.capacity() >= count && slot.covered(room.openingTimes());
     }
 
-    public void requireAvailable(long id, Slot slot, int count) {
-        if (!usable(id, slot, count, blocked(slot, id))) {
+    public void requireAvailable(long id, long department, Slot slot, int count) {
+        if (!usable(id, department, slot, count, blocked(slot, id))) {
             throw ApiException.conflict("M2_ROOM_UNAVAILABLE", "教室容量不足、未开放或时段冲突");
         }
     }
 
     @GetMapping("/api/v1/classroom-availability")
     public PageResponse<Choice> search(@AuthenticationPrincipal CurrentUser user,
-            @RequestHeader("Authorization") String authorization,
             @RequestParam("startAt") OffsetDateTime start, @RequestParam("endAt") OffsetDateTime end,
             @RequestParam(value="campus", required=false) String campus,
             @RequestParam(value="building", required=false) String building,
             @RequestParam(value="minCapacity", defaultValue="1") int count,
             @RequestParam(value="page", defaultValue="1") int page,
             @RequestParam(value="size", defaultValue="20") int size) {
-        if (!user.hasRole("TEACHER")) throw ApiException.forbidden();
+        var profile = auth.profile(user.id());
+        if (profile.department() == null || profile.roles().stream().noneMatch(g -> ApplicationEligibility.allows(
+                profile.department().departmentId(), g.roleCode(), g.scopeType(), g.scopeRefId()))) throw ApiException.forbidden();
+        long department = profile.department().departmentId();
         Slot slot = Slot.of(start, end);
         slot.requireFuture();
         if (count < 1) throw ApiException.validation("minCapacity", "人数须为正整数");
@@ -97,14 +106,15 @@ public class ClassroomAvailability {
         long offset = (page - 1L) * size;
         long total = 0;
         for (int number = 1; ; number++) {
-            var batch = rooms.list(authorization, ViewMode.PUBLIC, new RoomQuery(campus, building, null,
-                    RoomType.CLASSROOM, null, ResourceStatus.NORMAL, null, number, 100));
-            for (var room : batch.items()) {
-                if (room.capacity() < count || total++ < offset || results.size() >= size) continue;
-                results.add(new Choice(room.id().toString(), room.roomName(), room.campus(), room.building(),
-                        room.capacity(), usable(room.id(), slot, count, blocked)));
+            var batch = directory.search(department, campus, building, number);
+            for (var room : batch) {
+                if (room.capacity() < count) continue;
+                total++;
+                if (total <= offset || results.size() >= size) continue;
+                results.add(new Choice(Long.toString(room.id()), room.name(), room.campus(), room.building(),
+                        room.capacity(), usable(room.id(), department, slot, count, blocked)));
             }
-            if (batch.items().isEmpty() || number * 100L >= batch.total()) break;
+            if (batch.size() < 100) break;
         }
         return new PageResponse<>(results, page, size, total);
     }

@@ -2,7 +2,9 @@ export default [
   {
     path: '/classrooms/apply',
     name: 'm2-apply',
-    component: () => import('./views/ApplyView.vue'),
+    component: import.meta.env.VITE_USE_MOCK === 'false'
+      ? () => import('./views/SubmitView.vue')
+      : () => import('./views/ApplyView.vue'),
     meta: { title: '教室使用申请', module: 'M2', navGroup: '教室预约', navLabel: '发起申请', icon: 'door', navOrder: 10, groupOrder: 2, roles: ['TEACHER'] },
   },
   {
