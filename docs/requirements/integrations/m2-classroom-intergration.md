@@ -171,7 +171,7 @@ TEACHER 仅查本人申请，DEPARTMENT_APPROVER 按申请院系、CLASSROOM_ADM
 
 ## M2-011 审批规则配置
 
-D-RBAC 提供院系及审批人授权，D-Space 提供教室快照。D 审计缺少审批规则业务类型，APPLICATION 必填教室 ID。经确认，规则变更暂存本地发件箱，不伪造教室或申请，也不调用 D。待双方确认契约后按原 event_id 补投并核对接收结果。
+D-RBAC 提供院系及审批人授权，D-Space 提供教室快照。规则修改以 APPROVAL_RULE 投递到 D 审计，使用原 event_id 幂等重试，禁止向通知服务提交该类型。
 
 ## M2-008
 

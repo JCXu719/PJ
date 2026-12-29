@@ -57,9 +57,19 @@ class M2RuleIntegrationTest {
                         .content("{\"enabled\":false,\"version\":1}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(false));
         delivery.deliver();
+        // Simulate losing the acknowledgement after D has committed the write.
+        db.update("""
+                UPDATE m2_event_outbox SET status='投递中',lease_until=UTC_TIMESTAMP()
+                WHERE event_type='审批规则修改' AND status='已接收'
+                """);
+        delivery.deliver();
+        assertEquals(3, db.queryForObject("""
+                SELECT COUNT(*) FROM d_audit_log WHERE source_module='M2'
+                AND business_type='APPROVAL_RULE' AND operator_id=105
+                """, Integer.class));
         assertEquals(3, db.queryForObject("""
                 SELECT COUNT(*) FROM m2_event_outbox WHERE application_id IS NULL AND event_type='审批规则修改'
-                AND status='投递失败' AND next_retry_at IS NULL AND JSON_EXTRACT(payload,'$.operatorId')=105
+                AND status='已接收' AND retry_count=2 AND JSON_EXTRACT(payload,'$.operatorId')=105
                 """, Integer.class));
     }
 

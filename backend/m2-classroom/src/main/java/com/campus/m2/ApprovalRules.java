@@ -39,7 +39,7 @@ public class ApprovalRules {
     public record Toggle(Boolean enabled, Integer version) {}
     public record Rule(String id, String code, String name, String departmentId, String roomId,
                        int timeoutMinutes, List<Step> steps, boolean enabled, int version) {}
-    private record Change(long operatorId, String action, Rule before, Rule after) {}
+    record Change(long operatorId, String action, Rule before, Rule after) {}
 
     private final JdbcTemplate db;
     private final ApproverDirectory directory;
@@ -207,8 +207,8 @@ public class ApprovalRules {
         // D does not yet accept rule events. No application or retry date until a compatible adapter exists.
         try {
             db.update("""
-                    INSERT INTO m2_event_outbox(event_id,event_type,target_service,payload,status,last_error,created_at,updated_at)
-                    VALUES(?,'审批规则修改','审计服务',?,'投递失败','待适配：D 尚无审批规则审计类型',TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()))
+                    INSERT INTO m2_event_outbox(event_id,event_type,target_service,payload,status,next_retry_at,created_at,updated_at)
+                    VALUES(?,'审批规则修改','审计服务',?,'待投递',TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()),TIMESTAMPADD(HOUR,8,UTC_TIMESTAMP()))
                     """, UUID.randomUUID().toString(), json.writeValueAsString(new Change(operator, action, before, after)));
             return after;
         } catch (JsonProcessingException invalid) {

@@ -8,6 +8,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import com.campus.d.notifyaudit.NotifyContracts.Business;
+import com.campus.d.notifyaudit.NotifyContracts.Result;
+import com.campus.d.notifyaudit.NotifyContracts.Source;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 
 @Component
 public class EventDelivery {
@@ -30,12 +35,29 @@ public class EventDelivery {
 
     @Scheduled(fixedDelayString = "${m2.delivery.delay:15000}")
     public void deliver() {
-        db.query("SELECT id,target_service,payload,retry_count FROM m2_event_outbox WHERE application_id IS NOT NULL AND "
+        db.query("""
+                SELECT id,target_service,payload,retry_count,event_id,event_type,created_at
+                FROM m2_event_outbox WHERE (application_id IS NOT NULL OR event_type='审批规则修改') AND
+                """
                 + DUE + " ORDER BY id LIMIT 50", (r, i) -> new Event(r.getLong(1), r.getString(2),
-                r.getString(3), r.getInt(4))).forEach(this::send);
+                r.getString(3), r.getInt(4), r.getString(5), r.getString(6), r.getObject(7, LocalDateTime.class))).forEach(this::send);
     }
 
-    private record Event(long id, String target, String payload, int retries) {}
+    private record Event(long id, String target, String payload, int retries,
+                         String key, String type, LocalDateTime created) {}
+
+    private Audit audit(Event event) throws JsonProcessingException {
+        if (!"审批规则修改".equals(event.type())) return json.readValue(event.payload(), Audit.class);
+        var change = json.readValue(event.payload(), ApprovalRules.Change.class);
+        var rule = change.after();
+        return new Audit(event.key(), Source.M2, Business.APPROVAL_RULE, rule.id(),
+                rule.roomId() == null ? null : Long.valueOf(rule.roomId()),
+                rule.departmentId() == null ? null : Long.valueOf(rule.departmentId()),
+                change.operatorId(), change.action(),
+                change.before() == null ? null : (change.before().enabled() ? "启用" : "停用"),
+                rule.enabled() ? "启用" : "停用", "规则版本 " + rule.version(),
+                Result.SUCCESS, event.created().atOffset(ZoneOffset.ofHours(8)));
+    }
 
     private void send(Event event) {
         int attempt = event.retries() + 1;
@@ -47,7 +69,7 @@ public class EventDelivery {
         Integer delay = null;
         try {
             if ("审计服务".equals(event.target())) {
-                service.append(json.readValue(event.payload(), Audit.class));
+                service.append(audit(event));
             } else {
                 var request = json.readValue(event.payload(), Notification.class);
                 if (request.receiverIds().size() == 1 && events.stillNeeded(request.businessId(),
