@@ -330,7 +330,8 @@ components:
       enum: [M1, M2, M3, D]
     BusinessType:
       type: string
-      enum: [RESERVATION, APPLICATION, REPAIR_ORDER, ROOM, SEAT, USER, NOTIFICATION]
+      enum: [RESERVATION, APPLICATION, REPAIR_ORDER, ROOM, SEAT, USER, NOTIFICATION, APPROVAL_RULE]
+      description: APPROVAL_RULE 仅供 M2 审计，须提供 operatorId，教室和院系可空。
     NotificationStatus:
       type: string
       enum: [PENDING, SENT, FAILED]
@@ -360,6 +361,9 @@ components:
         - $ref: '#/components/schemas/BusinessEvent'
         - type: object
           required: [businessId, receiverIds, notificationType, content]
+          not:
+            properties:
+              businessType: { enum: [APPROVAL_RULE] }
           properties:
             receiverIds:
               type: array

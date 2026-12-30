@@ -142,7 +142,7 @@ views/ → modules/<module>/service.js（按 VITE_USE_MOCK 选择实现）
 - 页面只导入 `service.js`，不得直接导入 `service.mock.js` 或 `service.real.js`。
 - `service.js` 只做转发，不写业务逻辑。
 - 两种实现必须保持相同的函数签名、返回结构和状态枚举，保证切换模式时页面无感知。
-- M3 已建立 OpenAPI 契约（`docs/api/module-M3-repair.openapi.yaml`）并完成后端实现，`service.real.js` 已接入真实维修接口与 D 通知审计；M1、M2 的契约尚未建立，接口路径仍是联调占位约定，真实模式不可用。
+- M3 已建立 OpenAPI 契约（`docs/api/module-M3-repair.openapi.yaml`）并完成后端实现，`service.real.js` 已接入真实维修接口与 D 通知审计；M2 四个业务页面已接入真实接口。
 - M1–M3 中涉及空间与座位查询的页面复用 `src/api/d-space.js` 按契约读取真实主数据（管理视角需传 `viewMode=ADMIN`，并注意分页收集完整列表）。
 
 ## 7. 页面与角色对照
@@ -186,9 +186,9 @@ views/ → modules/<module>/service.js（按 VITE_USE_MOCK 选择实现）
 
 ## 10. 已知缺口与约束
 
-- M1、M2 的 OpenAPI 契约尚未建立，接口路径和字段是临时约定；对应后端也未实现，真实模式不可用。
+- M2 页面与真实接口详见 m2-classroom.md。
 - D-Space 后端写接口（空间/座位/开放时间的新增、修改与状态变更）等待公共审计和 M1 预约联动端口装配，真实模式下写操作返回 503；2 个内部快照接口尚未暴露为 HTTP 接口。
-- M3 已接入真实后端，但 M1 预约主流程和 M2 最终审批尚未实现，跨模块联动仍需在 M1/M2 入口落地后联合验证。
+- M3 已接入真实后端，但 M2 最终资源确认依赖 M1 整教室服务。
 - 前端自动化测试目前仅覆盖 `d-space`（20 条，`npm test`），其余模块依赖手工验收；CI 已执行 `npm test` 和生产构建检查。
 - 权限仅控制路由与导航；页面内按钮级权限尚未统一封装。
 - 顶部通知按钮暂为固定入口，未接入未读数。
@@ -200,7 +200,7 @@ views/ → modules/<module>/service.js（按 VITE_USE_MOCK 选择实现）
 | 模块 | 进展文档 | 当前状态摘要 |
 | --- | --- | --- |
 | M1 座位预约 | [`m1-seat.md`](./m1-seat.md) | 5 个页面雏形完成，仅 mock/演示数据；真实接口为占位路径 |
-| M2 教室预约 | [`m2-classroom.md`](./m2-classroom.md) | 4 个页面雏形完成，仅 mock/演示数据；真实接口为占位路径 |
+| M2 教室预约 | [`m2-classroom.md`](./m2-classroom.md) | 查询、提交、审批与规则配置接入真实接口 |
 | M3 物业报修 | [`m3-repair.md`](./m3-repair.md) | 5 个页面完成，已接入真实 M3 后端与 D 通知审计，保留 mock 演示 |
 | D-RBAC | [`d-rbac.md`](./d-rbac.md) | 登录/注册/个人中心/用户与角色管理已接入真实后端 |
 | D-Space | [`d-space.md`](./d-space.md) | 自习室与座位管理页已接入真实接口，20 条自动化测试；写接口受跨模块端口未装配影响 |

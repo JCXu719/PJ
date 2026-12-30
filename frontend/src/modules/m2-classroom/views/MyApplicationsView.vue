@@ -120,7 +120,7 @@ import StatusTag from '@/components/StatusTag.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { fmtDateTime } from '@/utils/date'
 import { useAuthStore } from '@/stores/auth'
-import { cancelApplication, listMyApplications, OPEN } from '../service'
+import { cancelApplication, listMyApplications, OPEN } from '../service.mock'
 
 const auth = useAuthStore()
 const applications = ref([])

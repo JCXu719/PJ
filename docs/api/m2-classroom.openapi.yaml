@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: M2 整教室预约与审批
   version: 0.1.0-draft
-  description: M2-001、M2-003、M2-004 评审稿。时间采用带偏移的 RFC 3339，按北京时间解释预约业务。ID 以十进制字符串传输。身份、院系、角色和授权范围由服务端根据 D-RBAC 当前认证结果确定。
+  description: M2 教室查询、申请、审批、撤销与规则配置。预约起止须为北京时间同日整点。时间采用带偏移的 RFC 3339，按北京时间解释预约业务。ID 以十进制字符串传输。身份、院系、角色和授权范围由服务端根据 D-RBAC 当前认证结果确定。
 servers:
   - url: http://localhost:8080
     description: 本地联调
@@ -11,6 +11,43 @@ tags:
 security:
   - bearerAuth: []
 paths:
+  /api/v1/classroom-availability:
+    get:
+      operationId: listAvailableClassrooms
+      summary: 教师查询同一天北京时间整点时段（M2-002）
+      parameters:
+        - { name: startAt, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: endAt, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: campus, in: query, schema: { type: string } }
+        - { name: building, in: query, schema: { type: string } }
+        - { name: minCapacity, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: 可选状态仅供参考，提交与占用时再次校验
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  page: { type: integer }
+                  size: { type: integer }
+                  total: { type: integer, format: int64 }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        roomId: { type: string }
+                        name: { type: string }
+                        campus: { type: string }
+                        building: { type: string, nullable: true }
+                        capacity: { type: integer }
+                        available: { type: boolean }
+        '400': { description: 时间或筛选条件不合法 }
+        '401': { description: 未登录 }
+        '403': { description: 无教师授权 }
   /api/v1/classroom-applications:
     post:
       tags:
@@ -156,7 +193,7 @@ paths:
         - M2 整教室预约与审批
       summary: 分页查询申请（M2-004）
       operationId: listClassroomApplications
-      description: mine 仅查本人，approval 仅允许审批员和管理员查询授权范围。先限制数据范围，再筛选、计数和分页。按创建时间和申请 ID 降序。时间范围按预约区间相交筛选，同时指定时 from
+      description: mine 限教师，approval 限院系审批员和教室管理员。TEACHER 仅查本人申请，DEPARTMENT_APPROVER 按申请院系、CLASSROOM_ADMIN 按教室匹配各自的授权。两类审批角色的 GLOBAL 授权覆盖全部申请。其他角色不授予查询权限。先限制数据范围，再筛选、计数和分页。按创建时间和申请 ID 降序。时间范围按预约区间相交筛选，同时指定时 from
         必须早于 to。
       parameters:
         - name: view
@@ -276,7 +313,7 @@ paths:
         - M2 整教室预约与审批
       summary: 查询申请详情和审批进度（M2-004）
       operationId: getClassroomApplication
-      description: 申请人限本人，审批员和管理员限当前授权范围。节点按 stepNo 升序返回提交时快照及处理结果。末级通过后进入 RESOURCE_CONFIRMING，M1 确认占用才进入 APPROVED。网络超时保持确认中，明确冲突进入
+      description: TEACHER 仅查本人申请，DEPARTMENT_APPROVER 按申请院系、CLASSROOM_ADMIN 按教室匹配各自的授权。两类审批角色的 GLOBAL 授权覆盖全部申请。其他角色不授予查询权限。多角色取可见范围并集。节点按 stepNo 升序返回提交时快照及处理结果。末级通过后进入 RESOURCE_CONFIRMING，M1 确认占用才进入 APPROVED。网络超时保持确认中，明确冲突进入
         RESOURCE_CONFLICT。
       parameters:
         - name: applicationId
@@ -375,6 +412,310 @@ paths:
                 message: 未找到申请
                 timestamp: '2026-12-16T09:00:00+08:00'
                 path: /api/v1/classroom-applications/801
+  /api/v1/classroom-applications/{applicationId}/approve:
+    post:
+      tags: [M2 整教室预约与审批]
+      operationId: approveClassroomApplication
+      summary: 多级审批通过（M2-005）
+      description: 仅当前节点对应的授权审批人可操作，禁止自审。末级通过后等待 M1 确认，不直接批准。
+      parameters:
+        - { name: applicationId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, taskId]
+              properties:
+                version: { type: integer, format: int32, minimum: 0 }
+                taskId: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+                opinion: { type: string, nullable: true, maxLength: 500 }
+      responses:
+        '204':
+          description: 已完成本次状态变更，请重新查询进度
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+        '401':
+          description: 登录失效
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 无权操作
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: 申请不存在
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: 状态、版本或时限冲突
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/v1/classroom-applications/{applicationId}/reject:
+    post:
+      tags: [M2 整教室预约与审批]
+      operationId: rejectClassroomApplication
+      summary: 审批驳回（M2-006）
+      description: 仅当前授权审批人可驳回，禁止自审。理由必填，最多 500 字，截止时间后不可操作。
+      parameters:
+        - { name: applicationId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, taskId, opinion]
+              properties:
+                version: { type: integer, format: int32, minimum: 0 }
+                taskId: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+                opinion: { type: string, minLength: 1, pattern: '\S', maxLength: 500 }
+      responses:
+        '204':
+          description: 已完成本次状态变更，请重新查询进度
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+        '401':
+          description: 登录失效
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 无权操作
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: 申请不存在
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: 状态、版本或时限冲突
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/v1/classroom-applications/{applicationId}/cancel:
+    post:
+      tags: [M2 整教室预约与审批]
+      operationId: cancelClassroomApplication
+      summary: 撤销本人申请（M2-007）
+      description: 仅持有教师角色的本人可提交非空撤销原因。仅限待审批、资源确认中或已批准且尚未开始的申请。
+      parameters:
+        - { name: applicationId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, reason]
+              properties:
+                version: { type: integer, format: int32, minimum: 0 }
+                reason: { type: string, minLength: 1, pattern: '\S', maxLength: 500 }
+      responses:
+        '204':
+          description: 已完成本次状态变更，请重新查询进度
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+        '401':
+          description: 登录失效
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 无权操作
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: 申请不存在
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: 状态、版本或时限冲突
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/v1/approval-rules:
+    get:
+      tags: [M2 整教室预约与审批]
+      operationId: listApprovalRules
+      summary: 分页查询审批规则（M2-011）
+      description: 仅限具有 GLOBAL 授权的 OPERATION_ADMIN 或 SUPER_ADMIN。更新和启停须提交当前版本。
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 1, minimum: 1 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 100 } }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RulePage' }
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+        '401':
+          description: 未登录
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 无全局管理授权
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: 编码重复、版本冲突、节点无效或缺少可用审批人
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    post:
+      tags: [M2 整教室预约与审批]
+      operationId: createApprovalRule
+      summary: 新建停用规则（M2-011）
+      description: 仅限具有 GLOBAL 授权的 OPERATION_ADMIN 或 SUPER_ADMIN。更新和启停须提交当前版本。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RuleInput' }
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Rule' }
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+        '401':
+          description: 未登录
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 无全局管理授权
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: 规则或教室不存在
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: 编码重复、版本冲突、节点无效或缺少可用审批人
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/v1/approval-rules/{id}:
+    put:
+      tags: [M2 整教室预约与审批]
+      operationId: updateApprovalRule
+      summary: 修改审批规则及节点，保留已提交申请的快照（M2-011）
+      description: 仅限具有 GLOBAL 授权的 OPERATION_ADMIN 或 SUPER_ADMIN。更新和启停须提交当前版本。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RuleEdit' }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Rule' }
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+        '401':
+          description: 未登录
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 无全局管理授权
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: 规则或教室不存在
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: 编码重复、版本冲突、节点无效或缺少可用审批人
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/v1/approval-rules/{id}/status:
+    put:
+      tags: [M2 整教室预约与审批]
+      operationId: toggleApprovalRule
+      summary: 启停规则，启用前校验审批人（M2-011）
+      description: 仅限具有 GLOBAL 授权的 OPERATION_ADMIN 或 SUPER_ADMIN。更新和启停须提交当前版本。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RuleToggle' }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Rule' }
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+        '401':
+          description: 未登录
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 无全局管理授权
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: 规则或教室不存在
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: 编码重复、版本冲突、节点无效或缺少可用审批人
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 components:
   securitySchemes:
     bearerAuth:
@@ -643,3 +984,52 @@ components:
                   - message
           required:
             - fieldErrors
+    RuleStep:
+      type: object
+      required: [name, role]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        role: { type: string, enum: [DEPARTMENT_APPROVER, CLASSROOM_ADMIN] }
+    RuleInput:
+      type: object
+      required: [code, name, timeoutMinutes, steps]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 64, description: 唯一编码，创建后不可修改 }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        departmentId: { type: string, nullable: true, pattern: '^[1-9][0-9]{0,18}$', description: 留空适用全部院系 }
+        roomId: { type: string, nullable: true, pattern: '^[1-9][0-9]{0,18}$', description: 留空适用全部教室 }
+        timeoutMinutes: { type: integer, format: int32, minimum: 1, description: 整体审批时限 }
+        steps:
+          type: array
+          minItems: 1
+          description: 数组顺序即审批顺序。角色分别按院系和教室匹配，未限定的范围须有全局审批人。
+          items: { $ref: '#/components/schemas/RuleStep' }
+    RuleEdit:
+      allOf:
+        - $ref: '#/components/schemas/RuleInput'
+        - type: object
+          required: [version]
+          properties:
+            version: { type: integer, format: int32, minimum: 0 }
+    RuleToggle:
+      type: object
+      required: [version, enabled]
+      properties:
+        version: { type: integer, format: int32, minimum: 0 }
+        enabled: { type: boolean }
+    Rule:
+      allOf:
+        - $ref: '#/components/schemas/RuleEdit'
+        - type: object
+          required: [id, enabled]
+          properties:
+            id: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+            enabled: { type: boolean }
+    RulePage:
+      type: object
+      required: [items, page, size, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Rule' } }
+        page: { type: integer }
+        size: { type: integer }
+        total: { type: integer, format: int64 }

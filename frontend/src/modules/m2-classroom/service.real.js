@@ -1,74 +1,34 @@
-import { ref } from 'vue'
 import * as api from '@/api/m2-classroom'
 
-const asList = (data) => (Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [])
-
-let applications = []
-const flow = ref(null)
-let flowDepartment = ''
-
-export async function refreshFlowPreview(departmentName) {
-  const data = await api.previewApprovalFlow({ departmentName })
-  flow.value = data
-  flowDepartment = departmentName
-  return data
+function dashboardRow(row) {
+  return { ...row, roomName: '教室 ' + row.roomId, date: row.startAt.slice(0, 10),
+    start: row.startAt.slice(11, 16), end: row.endAt.slice(11, 16) }
 }
 
-export function flowPreview(departmentName) {
-  const current = flow.value
-  if (current && flowDepartment === departmentName) return current
-  return { ruleName: '', deadlineHours: 24, steps: [] }
+export async function listMyApplications() {
+  const rows = []
+  for (let page = 1; ; page++) {
+    const data = await api.listClassroomApplications({ view: 'mine', page, size: 100 })
+    rows.push(...data.items.map(dashboardRow))
+    if (!data.items.length || rows.length >= data.total) return rows
+  }
 }
 
-export async function listMyApplications(applicantId) {
-  return asList(await api.listClassroomApplications({ applicantId }))
-}
-
+let pending = 0
 export async function listAllApplications() {
-  applications = asList(await api.listClassroomApplications())
-  return applications
-}
-
-export async function listPendingForRole(roleCode) {
-  return asList(await api.listClassroomApplications({ status: 'PENDING_APPROVAL', roleCode }))
-}
-
-export async function approveApplication(applicationId, comment, actorName) {
-  return api.approveClassroomApplication(applicationId, { comment, actorName })
-}
-
-export async function rejectApplication(applicationId, reason, actorName) {
-  return api.rejectClassroomApplication(applicationId, { reason, actorName })
-}
-
-export async function cancelApplication(applicationId, reason) {
-  return api.cancelClassroomApplication(applicationId, { reason })
-}
-
-export async function createApplication(payload) {
-  return api.createClassroomApplication(payload)
-}
-
-export async function listRules() {
-  return asList(await api.listApprovalRules())
-}
-
-export async function saveRule(rule) {
-  if (rule.id) await api.updateApprovalRule(rule.id, rule)
-  else await api.createApprovalRule(rule)
-  return listRules()
-}
-
-export async function toggleRule(ruleId, enabled) {
-  await api.toggleApprovalRule(ruleId, enabled)
-  return listRules()
+  pending = 0
+  const data = await api.listClassroomApplications({ view: 'approval', status: 'PENDING_APPROVAL', size: 4 })
+  pending = data.total
+  return data.items.map(dashboardRow)
 }
 
 export function statsOverview() {
-  return {
-    pending: applications.filter((item) => item.status === 'PENDING_APPROVAL').length,
-    approved: applications.filter((item) => item.status === 'APPROVED').length,
-    rejected: applications.filter((item) => item.status === 'REJECTED').length,
-    expired: applications.filter((item) => item.status === 'EXPIRED').length,
-  }
+  return { pending }
+}
+
+export const listRules = api.listApprovalRules
+export const toggleRule = api.toggleApprovalRule
+
+export function saveRule({ id, ...payload }) {
+  return id ? api.updateApprovalRule(id, payload) : api.createApprovalRule(payload)
 }

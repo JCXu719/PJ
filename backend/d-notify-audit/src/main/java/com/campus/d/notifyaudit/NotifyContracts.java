@@ -29,7 +29,7 @@ public final class NotifyContracts {
             @Size(max = 1000) String detail, @NotNull Result result, @NotNull OffsetDateTime occurredAt) {}
 
     public enum Source { M1, M2, M3, D }
-    public enum Business { RESERVATION, APPLICATION, REPAIR_ORDER, ROOM, SEAT, USER, NOTIFICATION }
+    public enum Business { RESERVATION, APPLICATION, REPAIR_ORDER, ROOM, SEAT, USER, NOTIFICATION, APPROVAL_RULE }
     public enum Result { SUCCESS, FAILURE, DENIED }
     public enum State { PENDING, SENT, FAILED }
 

@@ -111,3 +111,7 @@
 ## 通知提交凭据
 
 `V2__notification_submission.sql` 增加由 `source_module` 和 `request_key` 组成主键的提交凭据。D 在写入通知记录的同一事务保存请求摘要 `request_hash`。摘要包含业务字段、通知内容和按用户 ID 排序的接收人集合，重复提交返回原批次的记录 ID；同键内容不一致时拒绝。
+
+### V3 审批规则审计
+
+d_audit_log.business_type 的检查约束新增 APPROVAL_RULE。仅 M2 可写，操作人必填，规则 ID 写入 business_id，教室和院系按范围可空。d_notification 保持原约束。回退时保留扩展约束和既有审计记录，旧版读取程序需兼容新枚举。

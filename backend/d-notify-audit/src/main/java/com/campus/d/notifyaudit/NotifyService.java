@@ -63,6 +63,7 @@ public class NotifyService {
 
     @Transactional
     public NotificationReceipt submit(Notification request) {
+        if (request.businessType() == Business.APPROVAL_RULE) throw invalid("审批规则仅支持审计");
         checkRoom(request.businessType(), request.roomId());
         var receivers = request.receiverIds().stream().distinct().sorted().toList();
         if (receivers.size() != request.receiverIds().size()) {
@@ -110,6 +111,10 @@ public class NotifyService {
 
     @Transactional
     public AuditWrite append(Audit request) {
+        if (request.businessType() == Business.APPROVAL_RULE
+                && (request.sourceModule() != Source.M2 || request.operatorId() == null)) {
+            throw invalid("审批规则审计必须来自 M2 且包含操作人");
+        }
         checkRoom(request.businessType(), request.roomId());
         if (request.result() == Result.SUCCESS && (request.businessId() == null || request.businessId().isBlank())
                 || request.result() != Result.SUCCESS && request.afterStatus() != null

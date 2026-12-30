@@ -39,9 +39,9 @@
         </template>
         <el-table :data="pendingApplications.slice(0, 4)" style="width: 100%">
           <el-table-column prop="roomName" label="教室" min-width="150" />
-          <el-table-column prop="applicantName" label="申请人" width="100" />
+          <el-table-column prop="organizationName" label="组织" min-width="100" />
           <el-table-column label="当前环节" width="120">
-            <template #default="{ row }">{{ row.steps?.[row.currentStep]?.roleName || '—' }}</template>
+            <template #default="{ row }">{{ row.currentStepNo ? '第 ' + row.currentStepNo + ' 级' : row.steps?.[row.currentStep]?.roleName || '—' }}</template>
           </el-table-column>
           <el-table-column label="状态" width="100">
             <template #default="{ row }"><StatusTag :status="row.status" /></template>
